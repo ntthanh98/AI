@@ -6,6 +6,7 @@ from typing import Protocol
 
 import numpy as np
 
+from src.audio_codecs.mochi_meter import update_playback_level
 from src.audio_codecs.audio_converter import AudioConverter
 from src.audio_codecs.mixer import AudioMixer, AudioTrackHandle
 from src.audio_codecs.opus_codec import OpusCodec, parse_opus_toc
@@ -260,6 +261,7 @@ class AudioCodec:
             if self._aec is not None and self._aec.active:
                 self._aec.feed_far(outdata)
 
+            update_playback_level(outdata)
             self.mixer.notify_output_rendered()
 
         except Exception as e:

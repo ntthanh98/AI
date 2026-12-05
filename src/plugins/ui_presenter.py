@@ -35,6 +35,7 @@ class UiPresenter:
         self._last_device_state = None
         self._last_network_error = False
         self._last_media_state = None
+        self._tts_playing = False
 
     def bind(self, viewport: Optional["ViewPort"]) -> None:
         self._vp = viewport
@@ -67,15 +68,29 @@ class UiPresenter:
         if self._vp:
             self._vp.set_auto_mode(auto_mode)
 
+    def _face_phase(self, phase: str) -> None:
+        # Other viewports do not render the desktop face.
+        update_face = getattr(self._vp, "set_face_phase", None)
+        if update_face is not None:
+            update_face(phase)
+
     def show_device_state(self, state) -> None:
         if key := self.STATE_TEXT_KEYS.get(state):
             self._last_device_state = state
             self._last_network_error = False
-            self.set_emotion("neutral")
+            if state == DeviceState.IDLE:
+                self._tts_playing = False
+            if state == DeviceState.SPEAKING:
+                self._tts_playing = True
+            self._face_phase("speaking" if self._tts_playing else state.value)
+            if state == DeviceState.IDLE:
+                self.set_emotion("neutral")
             self.set_status(t(key), connected=True)
 
     def show_network_error(self) -> None:
         self._last_network_error = True
+        self._tts_playing = False
+        self._face_phase("offline")
         self.set_status(t("main.status.disconnected"), connected=False)
 
     def show_media_state(self, data) -> None:
@@ -125,6 +140,15 @@ class UiPresenter:
         if not isinstance(message, dict):
             return
         msg_type = message.get("type")
+        if msg_type == "tts":
+            if message.get("state") == "start" and not self._last_network_error:
+                self._tts_playing = True
+                self._face_phase("speaking")
+            elif message.get("state") == "stop":
+                self._tts_playing = False
+                state = self._last_device_state
+                if not self._last_network_error:
+                    self._face_phase("listening" if state == DeviceState.LISTENING else "idle")
         if msg_type in ("tts", "stt"):
             if text := message.get("text"):
                 self.set_chat_text(text)

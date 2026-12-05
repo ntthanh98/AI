@@ -1,6 +1,8 @@
 """主窗口 ViewModel."""
 
-from PySide6.QtCore import Property, Qt, Signal, Slot
+from PySide6.QtCore import Property, QTimer, Qt, Signal, Slot
+
+from src.audio_codecs.mochi_meter import playback_level
 
 from src.i18n import off_locale_changed, on_locale_changed, t
 from src.ui.gui.models.base_model import BaseModel
@@ -10,6 +12,8 @@ class MainModel(BaseModel):
     """主窗口数据模型."""
 
     # 信号
+    faceChanged = Signal()
+    mouthChanged = Signal()
     ttsTextChanged = Signal()
     mediaLineChanged = Signal()
     emotionUrlChanged = Signal()
@@ -23,6 +27,15 @@ class MainModel(BaseModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._closed = False
+        self._phase = "idle"
+        self._emotion = "neutral"
+        self._mouth = 0.0
+        self._meter = QTimer(self)
+        self._meter.setInterval(33)
+        self._meter.timeout.connect(self._sample_mouth)
+        self._waiting = QTimer(self)
+        self._waiting.setSingleShot(True)
+        self._waiting.timeout.connect(lambda: self.set_face_phase("idle"))
         self._tts_text = ""
         self._media_line = ""
         self._emotion_url = ""
@@ -66,7 +79,49 @@ class MainModel(BaseModel):
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            self._meter.stop()
+            self._waiting.stop()
             off_locale_changed(self._on_locale_changed)
+
+    @Property(str, notify=faceChanged)
+    def facePhase(self) -> str:
+        return self._phase
+
+    @Property(str, notify=faceChanged)
+    def faceEmotion(self) -> str:
+        return self._emotion
+
+    @Property(float, notify=mouthChanged)
+    def mouthLevel(self) -> float:
+        return self._mouth
+
+    def _sample_mouth(self) -> None:
+        target = playback_level() if self._phase == "speaking" else 0.0
+        level = self._mouth * 0.35 + target * 0.65
+        self._mouth = level if level > 0.01 else 0.0
+        self.mouthChanged.emit()
+
+    def set_face_phase(self, phase: str) -> None:
+        self._waiting.stop()
+        if phase == "thinking":
+            self._waiting.start(20000)
+        self._phase = phase
+        if phase == "speaking":
+            self._meter.start()
+        else:
+            self._meter.stop()
+            self._mouth = 0.0
+            self.mouthChanged.emit()
+        self.faceChanged.emit()
+
+    def set_face_emotion(self, emotion: str) -> None:
+        self._emotion = emotion
+        self.faceChanged.emit()
+
+    @Slot()
+    def finish_recording(self) -> None:
+        if self._phase == "listening":
+            self.set_face_phase("thinking")
 
     # ========== Properties ==========
 

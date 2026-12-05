@@ -129,8 +129,12 @@ class GuiViewManager(QObject):
         self._main_model.set_media_line(text)
 
     def set_emotion(self, emotion: str) -> None:
+        self._main_model.set_face_emotion(emotion)
         url = self._emotion_service.get_emotion_url(emotion)
         self._main_model.set_emotion_url(url)
+
+    def set_face_phase(self, phase: str) -> None:
+        self._main_model.set_face_phase(phase)
 
     def set_status(self, status: str, connected: bool = True) -> None:
         self._main_model.set_status(status, connected)
