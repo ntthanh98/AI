@@ -78,6 +78,14 @@ Window {
             onActiveChanged: if (active) root.startSystemMove()
         }
 
+        Text {
+            anchors.left: parent.left
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Mochi · v2.1"
+            color: "#98abb9"
+            font.pixelSize: 11
+        }
+
         Row {
             anchors.right: parent.right
             spacing: 5
