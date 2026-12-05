@@ -19,7 +19,9 @@ Window {
 
     readonly property string phase: mainModel ? mainModel.facePhase : "idle"
     readonly property bool autoMode: mainModel ? mainModel.autoMode : false
+    property int previewIndex: -1
     property bool panelOpen: false
+    onPhaseChanged: previewIndex = -1
     readonly property color cyan: "#65f6ff"
     readonly property color ink: "#10121e"
 
@@ -60,7 +62,9 @@ Window {
     }
 
     MochiFace {
+        id: mochiFace
         anchors.fill: parent
+        previewFace: root.previewIndex < 0 ? "" : faces[root.previewIndex][0]
         phase: root.phase
         emotion: mainModel ? mainModel.faceEmotion : "neutral"
         mouthLevel: mainModel ? mainModel.mouthLevel : 0
@@ -81,7 +85,7 @@ Window {
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Mochi · v2.2"
+            text: "Mochi · v2.3"
             color: "#98abb9"
             font.pixelSize: 11
         }
@@ -108,7 +112,8 @@ Window {
         anchors.top: parent.top
         anchors.topMargin: parent.height * 0.15
         anchors.horizontalCenter: parent.horizontalCenter
-        text: root.phase === "thinking" ? "Đang suy nghĩ…"
+        text: root.previewIndex >= 0 ? mochiFace.faces[root.previewIndex][1]
+             : root.phase === "thinking" ? "Đang suy nghĩ…"
              : root.phase === "offline" ? "Mất kết nối"
              : root.phase === "speaking" ? "Đang nói" : (mainModel ? mainModel.statusText : "")
         color: root.phase === "offline" ? "#ff9bcb" : root.cyan
@@ -162,6 +167,11 @@ Window {
             Layout.alignment: Qt.AlignHCenter
             visible: root.panelOpen
             NeonButton {
+                text: root.previewIndex < 0 ? "Xem mặt" : (root.previewIndex + 1) + "/12 · Tiếp"
+                onClicked: root.previewIndex = root.previewIndex + 1 < mochiFace.faces.length
+                           ? root.previewIndex + 1 : -1
+            }
+            NeonButton {
                 text: mainModel ? mainModel.modeText : ""
                 onClicked: eventBridge.onAutoToggle()
             }
@@ -197,7 +207,11 @@ Window {
                 Layout.preferredHeight: 40
                 text: root.panelOpen ? "⌄" : "⋯"
                 Accessible.name: "Điều khiển khác"
-                onClicked: root.panelOpen = !root.panelOpen
+                onClicked: {
+                    root.panelOpen = !root.panelOpen
+                    if (!root.panelOpen)
+                        root.previewIndex = -1
+                }
             }
         }
     }

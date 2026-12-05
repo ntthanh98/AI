@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 
 Item {
     id: root
@@ -10,10 +11,38 @@ Item {
     property bool blink: false
     property real sweep: 0
 
-    readonly property bool speaking: phase === "speaking"
-    readonly property bool happy: speaking && ["happy", "laughing", "loving", "excited"].includes(emotion)
-    readonly property color accent: phase === "offline" ? "#ff927a"
-                                   : speaking ? "#c8a2ff" : "#9dffe8"
+    property bool sleepy: false
+    property string previewFace: ""
+    readonly property var faces: [
+        ["idle", "Chờ"], ["listening", "Đang nghe"], ["thinking", "Suy nghĩ"],
+        ["speaking", "Đang nói"], ["happy", "Vui"], ["sleepy", "Buồn ngủ"],
+        ["wink", "Nháy mắt"], ["surprised", "Ngạc nhiên"], ["confused", "Bối rối"],
+        ["shy", "Ngại"], ["sad", "Buồn"], ["laughing", "Cười lớn"]
+    ]
+    readonly property var emotions: ({
+        happy: "happy", loving: "happy", excited: "happy", relaxed: "happy",
+        sleepy: "sleepy", winking: "wink", surprised: "surprised", shocked: "surprised",
+        confused: "confused", embarrassed: "shy", sad: "sad", crying: "sad",
+        laughing: "laughing", funny: "laughing", silly: "laughing", thinking: "thinking"
+    })
+    readonly property string expression: previewFace || (
+        phase === "offline" ? "sad"
+        : phase === "speaking" ? (emotions[emotion] || "speaking")
+        : phase === "idle" && sleepy ? "sleepy" : phase)
+    readonly property bool talking: phase === "speaking" && !previewFace
+    readonly property bool smile: expression === "happy" || expression === "laughing"
+    readonly property bool openMouth: talking || expression === "speaking"
+                                     || expression === "surprised" || expression === "laughing"
+    readonly property color accent: "#cafff4"
+
+    onPhaseChanged: {
+        sleepy = false
+        if (phase === "idle")
+            sleepDelay.restart()
+        else
+            sleepDelay.stop()
+    }
+
     readonly property real inset: 10
     readonly property real corner: 24
 
@@ -92,50 +121,139 @@ Item {
         }
     }
 
+    Timer {
+        id: sleepDelay
+        interval: 75000
+        running: root.phase === "idle"
+        onTriggered: root.sleepy = true
+    }
+
+    component GlowPill: Rectangle {
+        id: light
+        radius: Math.min(width, height) / 2
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#f1fffc" }
+            GradientStop { position: 0.60; color: "#c5fff4" }
+            GradientStop { position: 1; color: "#89f8df" }
+        }
+        Rectangle {
+            z: -1
+            anchors.fill: parent
+            anchors.margins: -7
+            radius: light.radius + 7
+            color: "#1154ffdc"
+        }
+        Rectangle {
+            z: -1
+            anchors.fill: parent
+            anchors.margins: -3
+            radius: light.radius + 3
+            color: "#244dffdc"
+        }
+    }
+
     Item {
         id: face
-        width: Math.min(root.width * 0.70, root.height * 0.52)
-        height: width * 0.58
+        width: Math.min(root.width * 0.77, root.height * 0.52)
+        height: width * 0.63
         anchors.centerIn: parent
 
         Repeater {
             model: 2
 
-            Rectangle {
+            Item {
                 id: eye
                 required property int index
-                width: face.width * (root.phase === "listening" ? 0.24 : 0.20)
-                height: root.blink ? width * 0.12 : root.happy ? width * 0.58 : width * 1.1
-                x: face.width * (index ? 0.72 : 0.28) - width / 2
-                   + (root.phase === "thinking" ? face.width * 0.06 : 0)
-                y: face.height * 0.31 - height / 2
-                radius: Math.min(width, height) / 2
-                rotation: root.phase === "offline" ? (index ? 15 : -15) : 0
-                color: root.accent
+                readonly property bool squint: root.expression === "thinking" && index === 1
+                    || root.expression === "wink" && index === 0
+                    || root.expression === "confused" && index === 1
+                width: face.width * (root.expression === "listening" || root.expression === "surprised" ? 0.27 : 0.24)
+                height: root.blink && !root.previewFace ? width * 0.13
+                    : root.expression === "sleepy" ? width * 0.17
+                    : squint ? width * 0.36
+                    : root.expression === "shy" ? width * 0.72
+                    : root.expression === "listening" ? width * 1.16 : width
+                x: face.width * (index ? 0.77 : 0.23) - width / 2
+                y: face.height * 0.30 - height / 2
+                rotation: root.expression === "sad" ? (index ? 13 : -13)
+                        : root.expression === "confused" ? (index ? -14 : 7) : 0
 
-                Behavior on height { NumberAnimation { duration: 95 } }
+                Behavior on height { NumberAnimation { duration: 105 } }
                 Behavior on width { NumberAnimation { duration: 140 } }
-                Behavior on x { NumberAnimation { duration: 150 } }
-                Behavior on color { ColorAnimation { duration: 140 } }
+                Behavior on rotation { NumberAnimation { duration: 140 } }
 
-                Rectangle {
-                    anchors.fill: eye
-                    anchors.margins: -6
-                    radius: eye.radius + 6
-                    color: eye.color
-                    opacity: 0.12
+                GlowPill {
+                    anchors.fill: parent
+                    visible: !root.smile || (root.blink && !root.previewFace)
+                }
+
+                Shape {
+                    width: parent.width
+                    height: parent.height * 0.48
+                    anchors.centerIn: parent
+                    visible: root.smile && (!root.blink || root.previewFace !== "")
+                    ShapePath {
+                        fillColor: "transparent"
+                        strokeColor: root.accent
+                        strokeWidth: eye.width * 0.16
+                        capStyle: ShapePath.RoundCap
+                        startX: eye.width * 0.12
+                        startY: eye.height * 0.42
+                        PathQuad {
+                            x: eye.width * 0.88
+                            y: eye.height * 0.42
+                            controlX: eye.width * 0.5
+                            controlY: -eye.height * 0.4
+                        }
+                    }
                 }
             }
         }
 
-        Rectangle {
-            width: face.width * (root.happy ? 0.27 : 0.21)
-            height: face.height * (0.055 + (root.speaking ? root.mouthLevel * 0.22 : 0))
-            radius: height / 2
+        GlowPill {
+            id: mouth
+            readonly property bool dot: root.expression === "listening" || root.expression === "shy"
+            width: face.width * (dot ? 0.057 : root.openMouth ? 0.16
+                : root.expression === "sleepy" || root.expression === "thinking" ? 0.11 : 0.23)
+            height: root.talking ? face.width * (0.03 + root.mouthLevel * 0.16)
+                : root.openMouth ? face.width * 0.12 : dot ? width : face.width * 0.034
             anchors.horizontalCenter: parent.horizontalCenter
-            y: face.height * 0.70 - height / 2
-            color: root.accent
-            Behavior on height { NumberAnimation { duration: 42 } }
+            anchors.horizontalCenterOffset: root.expression === "thinking" || root.expression === "confused" ? face.width * 0.09 : 0
+            y: face.height * 0.76 - height / 2
+            visible: root.openMouth || (!root.smile && root.expression !== "sad")
+            Behavior on height { NumberAnimation { duration: 45 } }
+            Behavior on width { NumberAnimation { duration: 120 } }
+
+            Rectangle {
+                anchors.fill: parent
+                anchors.margins: Math.min(mouth.width, mouth.height) * 0.23
+                radius: Math.min(width, height) / 2
+                color: "black"
+                visible: root.openMouth && mouth.height > face.width * 0.065
+            }
+        }
+
+        Shape {
+            id: curvedMouth
+            width: face.width * 0.24
+            height: face.height * 0.15
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: face.height * 0.70
+            visible: !root.openMouth && (root.smile || root.expression === "sad")
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root.accent
+                strokeWidth: face.width * 0.032
+                capStyle: ShapePath.RoundCap
+                startX: curvedMouth.width * 0.08
+                startY: curvedMouth.height * 0.4
+                PathQuad {
+                    x: curvedMouth.width * 0.92
+                    y: curvedMouth.height * 0.4
+                    controlX: curvedMouth.width * 0.5
+                    controlY: root.smile ? curvedMouth.height * 1.2 : -curvedMouth.height * 0.45
+                }
+            }
         }
     }
 
