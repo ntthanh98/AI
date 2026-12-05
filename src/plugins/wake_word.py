@@ -1,6 +1,8 @@
 """唤醒词插件：检测唤醒词并触发对话。"""
 
 import asyncio
+import importlib
+import sys
 from typing import TYPE_CHECKING
 
 from src.logging import get_logger
@@ -50,6 +52,17 @@ class WakeWordPlugin(Plugin):
             self._started = False
             self._failed = False
             return True
+
+        if self.detector is None and sys.platform == "win32":
+            try:
+                importlib.import_module("sherpa_onnx")
+            except (ImportError, OSError) as exc:
+                self._started = False
+                logger.warning(
+                    "Windows wake-word library unavailable. Use the talk button. (%s)",
+                    exc,
+                )
+                return False
 
         try:
             if self.detector is None:

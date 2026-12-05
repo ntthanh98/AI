@@ -81,7 +81,7 @@ Window {
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Mochi · v2.1"
+            text: "Mochi · v2.2"
             color: "#98abb9"
             font.pixelSize: 11
         }
