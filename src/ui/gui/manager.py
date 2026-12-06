@@ -16,6 +16,7 @@ from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
 from src.ui.gui.services.server_music import server_track_message
+from src.ui.gui.services.youtube_audio import YouTubeAudio
 from src.ui.gui.services.youtube_player import YouTubePlayer
 from src.ui.gui.services.youtube_search import music_command, search_url
 from src.ui.gui.settings_controller import SettingsController
@@ -45,6 +46,7 @@ class GuiViewManager(QObject):
         self._network_config = config_manager
         self._mochi_settings = QSettings("Mochi", "Mochi Windows")
         self._youtube = YouTubePlayer(self._mochi_settings, self)
+        self._youtube_audio = YouTubeAudio(self)
         self._running = False
         self._last_voice_search: tuple[str, float] | None = None
 
@@ -98,6 +100,7 @@ class GuiViewManager(QObject):
         logger.info("GuiViewManager: 正在关闭...")
         self._running = False
         self._youtube.reset()
+        self._youtube_audio.close()
         self._event_bus.off(Events.UI_TOGGLE_WINDOW, self._on_toggle_window)
         if self._tray_service:
             self._tray_service.hide()
@@ -143,10 +146,11 @@ class GuiViewManager(QObject):
         if command is None:
             return False
         action, query = command
+        player = self._youtube_audio if self.usesYouTubeAudio() else self._youtube
         if action == "confirm":
-            if not self._youtube.pending:
+            if not player.pending:
                 return False
-            self._youtube.confirm()
+            player.confirm()
             return True
         if not query:
             self.set_chat_text("Bạn muốn tìm bài hát nào? Ví dụ: Tìm bài Nơi này có anh.")
@@ -158,7 +162,9 @@ class GuiViewManager(QObject):
             if previous and previous[0] == fingerprint and now - previous[1] < 2:
                 return True
             self._last_voice_search = (fingerprint, now)
-        if self.youTubeInBrowser():
+        if player is self._youtube_audio:
+            self._youtube_audio.search(query, action == "play")
+        elif self.youTubeInBrowser():
             opened = QDesktopServices.openUrl(QUrl(search_url(query)))
             self.set_chat_text(
                 f"Đã mở tìm kiếm YouTube: {query}" if opened
@@ -191,7 +197,9 @@ class GuiViewManager(QObject):
         if enabled and not self.hasCustomXiaoZhiServer():
             return
         self._mochi_settings.setValue("youtube/useXiaoZhiServer", enabled)
-        if not enabled:
+        if enabled:
+            self._youtube_audio.stop()
+        else:
             self._main_model.set_server_track("")
 
     def handle_server_music(self, message: dict) -> None:
@@ -208,6 +216,20 @@ class GuiViewManager(QObject):
     @Slot(bool)
     def setYouTubeInBrowser(self, enabled: bool) -> None:
         self._mochi_settings.setValue("youtube/useExternalBrowser", enabled)
+
+    @Slot(result=bool)
+    def usesYouTubeAudio(self) -> bool:
+        return self._mochi_settings.value("youtube/nativeAudio", False, type=bool)
+
+    @Slot(bool)
+    def setYouTubeAudio(self, enabled: bool) -> None:
+        self._mochi_settings.setValue("youtube/nativeAudio", enabled)
+        if not enabled:
+            self._youtube_audio.stop()
+
+    @Property(QObject, constant=True)
+    def youtubeAudio(self):
+        return self._youtube_audio
 
     @Property(QObject, constant=True)
     def youtubePlayer(self):

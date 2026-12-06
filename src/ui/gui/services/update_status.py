@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QDateTime, QObject, Property, QProcess, QProcessEnvironment, QTimer, Signal, Slot
 
-VERSION = "v2.7.4"
+VERSION = "v2.7.5"
 RELEASE_BRANCH = "refs/heads/mochi-release"
 RELEASE_TAG_PREFIX = "refs/tags/mochi-v"
 
