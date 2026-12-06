@@ -2,18 +2,19 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../theme"
 
-Popup {
+Item {
     id: panel
+    objectName: "remindersSettingsTab"
+    required property bool windowOpen
     required property var reminders
     property string editingId: ""
     property string feedback: ""
     property bool failed: false
 
-    modal: true
-    padding: 15
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-    onOpened: resetEditor(false)
+    onVisibleChanged: if (visible && windowOpen) resetEditor(false)
+    onWindowOpenChanged: if (visible && windowOpen) resetEditor(false)
 
     function resetEditor(schedule: bool) {
         editingId = ""
@@ -49,12 +50,6 @@ Popup {
         }
     }
 
-    background: Rectangle {
-        radius: 18
-        color: "#10121e"
-        border.color: "#526080"
-    }
-
     component PanelButton: Button {
         id: button
         font.pixelSize: 12
@@ -64,31 +59,32 @@ Popup {
         contentItem: Text {
             text: button.text
             font: button.font
-            color: button.enabled ? "#e5f9ff" : "#8b93a5"
+            color: button.enabled ? Theme.textPrimary : Theme.textPlaceholder
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
             radius: 10
-            color: button.down ? "#283b50" : "#182533"
-            border.color: button.activeFocus || button.hovered ? "#65f6ff" : "#3a5165"
+            color: button.down ? Theme.primaryLight : Theme.backgroundSecondary
+            border.color: button.activeFocus || button.hovered ? Theme.primary : Theme.border
         }
     }
 
     component PanelField: TextField {
         id: field
         implicitHeight: 33
-        color: "#e5f9ff"
-        placeholderTextColor: "#a9bbca"
+        color: Theme.textPrimary
+        placeholderTextColor: Theme.textPlaceholder
         font.pixelSize: 12
         background: Rectangle {
             radius: 9
-            color: "#191d2b"
-            border.color: field.activeFocus ? "#65f6ff" : "#424c61"
+            color: Theme.backgroundSecondary
+            border.color: field.activeFocus ? Theme.primary : Theme.border
         }
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
         spacing: 8
 
         RowLayout {
@@ -96,13 +92,9 @@ Popup {
             Label {
                 Layout.fillWidth: true
                 text: "Nhắc việc"
-                color: "#65f6ff"
+                color: Theme.primary
                 font.pixelSize: 18
                 font.weight: Font.DemiBold
-            }
-            PanelButton {
-                text: "Đóng"
-                onClicked: panel.close()
             }
         }
 
@@ -115,14 +107,14 @@ Popup {
             Accessible.name: "Loại lịch"
             background: Rectangle {
                 radius: 9
-                color: "#191d2b"
-                border.color: kind.activeFocus ? "#65f6ff" : "#424c61"
+                color: Theme.backgroundSecondary
+                border.color: kind.activeFocus ? Theme.primary : Theme.border
             }
             contentItem: Text {
                 leftPadding: 9
                 rightPadding: 24
                 text: kind.displayText
-                color: "#e5f9ff"
+                color: Theme.textPrimary
                 verticalAlignment: Text.AlignVCenter
                 font.pixelSize: 12
             }
@@ -153,7 +145,7 @@ Popup {
             }
             Label {
                 text: "phút"
-                color: "#c6d6e2"
+                color: Theme.textSecondary
             }
         }
 
@@ -197,7 +189,7 @@ Popup {
             Layout.fillWidth: true
             visible: !!panel.feedback
             text: panel.feedback
-            color: panel.failed ? "#ffabbd" : "#a9ecd9"
+            color: panel.failed ? Theme.error : Theme.success
             wrapMode: Text.Wrap
             font.pixelSize: 12
         }
@@ -205,7 +197,7 @@ Popup {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 1
-            color: "#394558"
+            color: Theme.divider
         }
 
         ListView {
@@ -220,7 +212,7 @@ Popup {
             Label {
                 anchors.centerIn: parent
                 visible: entries.count === 0
-                color: "#aebed1"
+                color: Theme.textSecondary
                 text: "Chưa có lịch."
             }
 
@@ -230,7 +222,7 @@ Popup {
                 width: entries.width
                 height: 54
                 radius: 8
-                color: modelData.alerted ? "#253949" : "#191d2b"
+                color: modelData.alerted ? Theme.primaryLight : Theme.backgroundSecondary
 
                 RowLayout {
                     anchors.fill: parent
@@ -242,7 +234,7 @@ Popup {
                         spacing: 2
                         Label {
                             Layout.fillWidth: true
-                            color: "#e5f9ff"
+                            color: Theme.textPrimary
                             text: entry.modelData.title
                             textFormat: Text.PlainText
                             elide: Text.ElideRight
@@ -250,7 +242,7 @@ Popup {
                         }
                         Label {
                             Layout.fillWidth: true
-                            color: "#a6bcd0"
+                            color: Theme.textSecondary
                             text: entry.modelData.alerted ? "Đến giờ" :
                                   entry.modelData.time + " · " + entry.modelData.date
                             font.pixelSize: 11

@@ -372,6 +372,7 @@ def test_tray_service_updates_qaction_texts_on_locale_change(monkeypatch):
 
         def __init__(self, _parent=None):
             self.activated = FakeSignal()
+            self.messageClicked = FakeSignal()
 
         def setIcon(self, _icon):
             pass

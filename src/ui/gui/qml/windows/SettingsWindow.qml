@@ -8,6 +8,9 @@ import "settings"
 
 AppWindow {
     id: root
+    objectName: "settingsWindow"
+    required property string talkLabel
+    signal talkRequested()
 
     width: 740
     height: 560
@@ -19,13 +22,23 @@ AppWindow {
 
     // Tab 配置
     readonly property var tabConfig: [
-        { key: "settings.tab.system", component: "SystemOptionsTab.qml" },
-        { key: "settings.tab.mcp", component: "McpToolsTab.qml" },
-        { key: "settings.tab.wake_word", component: "WakeWordTab.qml" },
-        { key: "settings.tab.camera", component: "CameraTab.qml" },
-        { key: "settings.tab.audio", component: "AudioDeviceTab.qml" },
-        { key: "settings.tab.shortcuts", component: "ShortcutsTab.qml" }
+        { key: "settings.tab.system", section: "system" },
+        { key: "settings.tab.mcp", section: "mcp" },
+        { key: "settings.tab.wake_word", section: "wakeWord" },
+        { key: "settings.tab.camera", section: "camera" },
+        { key: "settings.tab.audio", section: "audio" },
+        { key: "settings.tab.shortcuts", section: "shortcuts" },
+        { key: "settings.tab.youtube", section: "youtube", feature: true },
+        { key: "settings.tab.reminders", section: "reminders", feature: true },
+        { key: "settings.tab.windows_notifications", section: "notifications", feature: true }
     ]
+    readonly property string currentSection: tabConfig[tabBar.currentIndex].section
+    readonly property bool featureSection: tabConfig[tabBar.currentIndex].feature === true
+
+    function selectSection(section: string) {
+        const index = tabConfig.findIndex(tab => tab.section === section)
+        tabBar.currentIndex = index >= 0 ? index : 0
+    }
 
     // 直接使用 ColumnLayout，不需要额外的 Rectangle 层
     ColumnLayout {
@@ -65,54 +78,61 @@ AppWindow {
                         Layout.fillHeight: true
                         color: Theme.backgroundSecondary
 
-                        ColumnLayout {
+                        ScrollView {
+                            id: sidebar
                             anchors.fill: parent
                             anchors.margins: Theme.spacingMd
-                            spacing: Theme.spacingXs
+                            contentWidth: availableWidth
+                            clip: true
+                            ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
 
-                            Repeater {
-                                model: tabConfig
+                            ColumnLayout {
+                                width: sidebar.availableWidth
+                                spacing: Theme.spacingXs
 
-                                delegate: Rectangle {
-                                    Layout.fillWidth: true
-                                    Layout.preferredHeight: 40
-                                    radius: Theme.radiusMd
-                                    color: tabBar.currentIndex === index ? Theme.primaryLight : (navMouse.containsMouse ? Theme.backgroundHover : "transparent")
+                                Repeater {
+                                    model: tabConfig
 
-                                    RowLayout {
-                                        anchors.fill: parent
-                                        anchors.leftMargin: Theme.spacingMd
-                                        anchors.rightMargin: Theme.spacingMd
-                                        spacing: Theme.spacingSm
+                                    delegate: Rectangle {
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 40
+                                        radius: Theme.radiusMd
+                                        color: tabBar.currentIndex === index ? Theme.primaryLight : (navMouse.containsMouse ? Theme.backgroundHover : "transparent")
 
-                                        // 图标区域（可选）
-                                        Rectangle {
-                                            width: 4
-                                            height: 20
-                                            radius: 2
-                                            color: tabBar.currentIndex === index ? Theme.primary : "transparent"
+                                        RowLayout {
+                                            anchors.fill: parent
+                                            anchors.leftMargin: Theme.spacingMd
+                                            anchors.rightMargin: Theme.spacingMd
+                                            spacing: Theme.spacingSm
+
+                                            // 图标区域（可选）
+                                            Rectangle {
+                                                width: 4
+                                                height: 20
+                                                radius: 2
+                                                color: tabBar.currentIndex === index ? Theme.primary : "transparent"
+                                            }
+
+                                            Text {
+                                                Layout.fillWidth: true
+                                                text: i18n.s[modelData.key]
+                                                font.pixelSize: Theme.fontSizeMd
+                                                color: tabBar.currentIndex === index ? Theme.primary : Theme.textSecondary
+                                                elide: Text.ElideRight
+                                            }
                                         }
 
-                                        Text {
-                                            Layout.fillWidth: true
-                                            text: i18n.s[modelData.key]
-                                            font.pixelSize: Theme.fontSizeMd
-                                            color: tabBar.currentIndex === index ? Theme.primary : Theme.textSecondary
-                                            elide: Text.ElideRight
+                                        MouseArea {
+                                            id: navMouse
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: tabBar.currentIndex = index
                                         }
-                                    }
-
-                                    MouseArea {
-                                        id: navMouse
-                                        anchors.fill: parent
-                                        hoverEnabled: true
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: tabBar.currentIndex = index
                                     }
                                 }
-                            }
 
-                            Item { Layout.fillHeight: true }
+                            }
                         }
                     }
 
@@ -152,6 +172,20 @@ AppWindow {
 
                             // 快捷键
                             ShortcutsTab {}
+
+                            YouTubeTab {
+                                windowOpen: root.visible
+                                talkLabel: root.talkLabel
+                                onTalkRequested: root.talkRequested()
+                            }
+                            RemindersTab {
+                                windowOpen: root.visible
+                                reminders: mochiDesktop ? mochiDesktop.reminders : null
+                            }
+                            WindowsNotificationsTab {
+                                windowOpen: root.visible
+                                service: mochiDesktop ? mochiDesktop.windowsNotifications : null
+                            }
                         }
                     }
                 }
@@ -161,6 +195,7 @@ AppWindow {
             Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.max(60, statusText.implicitHeight + 24)
+                visible: !root.featureSection
                 color: Theme.backgroundSecondary
 
                 // 顶部分隔线

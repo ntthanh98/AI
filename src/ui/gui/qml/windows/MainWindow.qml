@@ -26,6 +26,7 @@ Window {
     readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
     readonly property var reminders: mochiDesktop ? mochiDesktop.reminders : null
+    signal settingsTabRequested(string section)
     readonly property var windowsNotifications: mochiDesktop ? mochiDesktop.windowsNotifications : null
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
@@ -44,8 +45,6 @@ Window {
             presentedDownload = true
             setMiniMode(false)
             updatePanel.close()
-            remindersPanel.close()
-            notificationsPanel.close()
         } else if (presentedDownload) {
             presentedDownload = false
             updatePanel.open()
@@ -88,7 +87,7 @@ Window {
         if (!reminders || updateScreen)
             return
         setMiniMode(false)
-        remindersPanel.open()
+        settingsTabRequested("reminders")
     }
 
     function stopPlayback() {
@@ -304,7 +303,7 @@ Window {
             }
             NeonButton {
                 text: "Cài đặt"
-                onClicked: eventBridge.onOpenSettings()
+                onClicked: root.settingsTabRequested("")
             }
         }
 
@@ -314,7 +313,7 @@ Window {
             columns: root.windowsNotifications && root.windowsNotifications.supported ? 2 : 3
             NeonButton {
                 text: "YouTube"
-                onClicked: youtubePanel.open()
+                onClicked: root.settingsTabRequested("youtube")
             }
             NeonButton {
                 text: "Nhắc việc"
@@ -323,7 +322,7 @@ Window {
             NeonButton {
                 text: "Thông báo Windows"
                 visible: root.windowsNotifications !== null && root.windowsNotifications.supported
-                onClicked: notificationsPanel.open()
+                onClicked: root.settingsTabRequested("notifications")
             }
             NeonButton {
                 text: "Cập nhật"
@@ -473,181 +472,6 @@ Window {
         }
     }
 
-    Popup {
-        id: youtubePanel
-        anchors.centerIn: Overlay.overlay
-        width: root.width - 28
-        height: root.height - 28
-        padding: 9
-        modal: true
-        closePolicy: Popup.CloseOnEscape
-        readonly property var player: mochiDesktop ? mochiDesktop.youtubePlayer : null
-        property bool showApiKey: false
-
-        onOpened: {
-            externalBrowser.checked = mochiDesktop.youTubeInBrowser()
-            serverMusic.checked = mochiDesktop.usesServerMusic()
-            nativeAudioSwitch.checked = mochiDesktop.usesYouTubeAudio()
-            showApiKey = player && !player.configured
-        }
-        onClosed: if (player) player.reset()
-
-        background: Rectangle {
-            color: "#10121e"
-            radius: 18
-            border.color: "#526080"
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 6
-            RowLayout {
-                Layout.fillWidth: true
-                Text {
-                    Layout.fillWidth: true
-                    text: "YouTube"
-                    font.pixelSize: 17
-                    font.bold: true
-                    color: root.cyan
-                }
-                NeonButton {
-                    visible: !serverMusic.checked && !nativeAudioSwitch.checked
-                    text: "Khóa API"
-                    onClicked: youtubePanel.showApiKey = !youtubePanel.showApiKey
-                }
-                NeonButton {
-                    text: "Đóng"
-                    onClicked: youtubePanel.close()
-                }
-            }
-            Switch {
-                id: serverMusic
-                text: "Phát qua server XiaoZhi"
-                enabled: mochiDesktop && mochiDesktop.hasCustomXiaoZhiServer()
-                onToggled: {
-                    mochiDesktop.setServerMusic(checked)
-                    if (checked && youtubePanel.player)
-                        youtubePanel.player.reset()
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: serverMusic.checked || !serverMusic.enabled
-                color: "#a9dce5"
-                wrapMode: Text.Wrap
-                text: serverMusic.checked
-                    ? "Đóng bảng này, bấm mic và nói tên bài để server xử lý."
-                    : "Cần cấu hình OTA của server riêng trong Cài đặt hệ thống để dùng chế độ này."
-            }
-            Switch {
-                id: nativeAudioSwitch
-                visible: !serverMusic.checked
-                text: "Phát âm thanh YouTube (thử nghiệm)"
-                onToggled: {
-                    mochiDesktop.setYouTubeAudio(checked)
-                    if (checked && youtubePanel.player)
-                        youtubePanel.player.reset()
-                }
-            }
-            NeonButton {
-                text: "Cài bộ phát"
-                visible: !serverMusic.checked && nativeAudioSwitch.checked && root.nativeAudio
-                         && !root.nativeAudio.installed
-                enabled: visible && !root.nativeAudio.busy
-                onClicked: root.nativeAudio.install()
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: !serverMusic.checked && nativeAudioSwitch.checked
-                text: root.nativeAudio && root.nativeAudio.message ? root.nativeAudio.message
-                    : "Đóng bảng này rồi thử nói hoặc gõ “Phát bài…” trong Đào."
-                textFormat: Text.PlainText
-                color: "#a9dce5"
-                wrapMode: Text.Wrap
-            }
-            Switch {
-                id: externalBrowser
-                text: "Lệnh Đào mở trình duyệt (kiểu cũ)"
-                visible: !serverMusic.checked && !nativeAudioSwitch.checked
-                onToggled: mochiDesktop.setYouTubeInBrowser(checked)
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: youtubePanel.showApiKey && !serverMusic.checked && !nativeAudioSwitch.checked
-                TextField {
-                    id: apiKey
-                    Layout.fillWidth: true
-                    echoMode: TextInput.Password
-                    placeholderText: "Khóa YouTube Data API"
-                }
-                NeonButton {
-                    text: "Lưu"
-                    enabled: youtubePanel.player !== null
-                    onClicked: {
-                        youtubePanel.player.saveKey(apiKey.text)
-                        apiKey.clear()
-                        youtubePanel.showApiKey = !youtubePanel.player.configured
-                    }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !serverMusic.checked && !nativeAudioSwitch.checked
-                TextField {
-                    id: youtubeQuery
-                    Layout.fillWidth: true
-                    placeholderText: "Tên bài hát hoặc ca sĩ"
-                    onAccepted: if (youtubePanel.player) youtubePanel.player.search(text, false)
-                }
-                NeonButton {
-                    text: "Tìm"
-                    enabled: youtubePanel.player && !youtubePanel.player.busy
-                             && youtubeQuery.text.trim().length > 0
-                    onClicked: youtubePanel.player.search(youtubeQuery.text, false)
-                }
-            }
-            Text {
-                Layout.fillWidth: true
-                visible: !serverMusic.checked && !nativeAudioSwitch.checked
-                text: youtubeLoader.status === Loader.Error
-                    ? "Không mở được trình phát trong Đào."
-                    : (youtubePanel.player ? youtubePanel.player.status : "")
-                textFormat: Text.PlainText
-                color: "#a9dce5"
-                wrapMode: Text.Wrap
-            }
-            RowLayout {
-                visible: youtubePanel.player && youtubePanel.player.pending
-                NeonButton {
-                    text: "Phát"
-                    onClicked: youtubePanel.player.confirm()
-                }
-                NeonButton {
-                    text: root.phase === "listening" && !root.autoMode ? "Gửi lời nói" : "Bấm để nói"
-                    onClicked: root.talk()
-                }
-            }
-            Loader {
-                id: youtubeLoader
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                active: youtubePanel.opened && youtubePanel.player && youtubePanel.player.videoId !== ""
-                source: "../components/YouTubeWebView.qml"
-                onLoaded: item.videoId = Qt.binding(() => youtubePanel.player.videoId)
-            }
-            Item {
-                Layout.fillHeight: true
-                visible: !youtubeLoader.active
-            }
-        }
-    }
-
-    Connections {
-        target: mochiDesktop
-        function onShowYouTube() {
-            youtubePanel.open()
-        }
-    }
-
     NeonButton {
         anchors.horizontalCenter: parent.horizontalCenter
         y: root.miniMode ? 47 : 62
@@ -658,22 +482,12 @@ Window {
         onClicked: root.openReminders()
     }
 
-    RemindersPopup {
-        id: remindersPanel
-        objectName: "remindersPanel"
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(root.width - 28, 390)
-        height: Math.min(root.height - 40, 510)
-        reminders: root.reminders
-    }
-
-    WindowsNotificationsPopup {
-        id: notificationsPanel
-        objectName: "windowsNotificationsPanel"
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(root.width - 28, 410)
-        height: Math.min(root.height - 40, 545)
-        service: root.windowsNotifications
+    Connections {
+        target: mochiDesktop
+        function onShowYouTube() {
+            if (!root.updateScreen)
+                root.settingsTabRequested("youtube")
+        }
     }
 
     Popup {

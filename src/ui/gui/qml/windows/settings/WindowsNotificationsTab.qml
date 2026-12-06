@@ -2,30 +2,29 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import "../../theme"
 
-Popup {
+Item {
     id: panel
+    objectName: "windowsNotificationsSettingsTab"
+    required property bool windowOpen
     required property var service
     property string feedback: ""
-    padding: 14
-    modal: true
-    closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
 
-    onOpened: {
+    function syncQuietHours() {
+        if (!visible || !windowOpen || !service)
+            return
         feedback = ""
         const hours = service.quietHours.split("–")
         quietStart.text = hours[0] || ""
         quietEnd.text = hours[1] || ""
     }
 
-    background: Rectangle {
-        radius: 18
-        color: "#10121e"
-        border.color: "#526080"
-    }
+    onVisibleChanged: syncQuietHours()
+    onWindowOpenChanged: syncQuietHours()
 
     component PanelLabel: Label {
-        color: "#dce9f8"
+        color: Theme.textPrimary
         textFormat: Text.PlainText
         wrapMode: Text.Wrap
     }
@@ -38,14 +37,14 @@ Popup {
         contentItem: Text {
             text: button.text
             font: button.font
-            color: button.enabled ? "#e5f9ff" : "#a1aaba"
+            color: button.enabled ? Theme.textPrimary : Theme.textPlaceholder
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
         }
         background: Rectangle {
             radius: 8
-            color: button.down ? "#2c4556" : "#182533"
-            border.color: button.hovered || button.activeFocus ? "#65f6ff" : "#3a5165"
+            color: button.down ? Theme.primaryLight : Theme.backgroundSecondary
+            border.color: button.hovered || button.activeFocus ? Theme.primary : Theme.border
         }
     }
 
@@ -55,7 +54,7 @@ Popup {
             leftPadding: control.indicator.width + 8
             text: control.text
             textFormat: Text.PlainText
-            color: "#e5f9ff"
+            color: Theme.textPrimary
             font: control.font
             verticalAlignment: Text.AlignVCenter
         }
@@ -63,19 +62,20 @@ Popup {
 
     component TimeField: TextField {
         id: field
-        color: "#e5f9ff"
-        placeholderTextColor: "#a4b5c7"
+        color: Theme.textPrimary
+        placeholderTextColor: Theme.textPlaceholder
         maximumLength: 5
         implicitWidth: 56
         implicitHeight: 32
         background: Rectangle {
             radius: 8
-            color: "#191d2b"
-            border.color: field.activeFocus ? "#65f6ff" : "#424c61"
+            color: Theme.backgroundSecondary
+            border.color: field.activeFocus ? Theme.primary : Theme.border
         }
     }
 
-    contentItem: ColumnLayout {
+    ColumnLayout {
+        anchors.fill: parent
         spacing: 8
 
         RowLayout {
@@ -83,18 +83,21 @@ Popup {
             PanelLabel {
                 Layout.fillWidth: true
                 text: "Thông báo Windows"
-                color: "#65f6ff"
-                font.pixelSize: 17
+                color: Theme.primary
+                font.pixelSize: 18
                 font.weight: Font.DemiBold
             }
-            PanelButton {
-                text: "Đóng"
-                onClicked: panel.close()
-            }
+        }
+
+        PanelLabel {
+            Layout.fillWidth: true
+            visible: panel.service !== null && !panel.service.supported
+            text: "Tính năng này dùng trên Windows."
         }
 
         ScrollView {
             id: scroll
+            visible: panel.service !== null && panel.service.supported
             Layout.fillHeight: true
             Layout.fillWidth: true
             contentWidth: availableWidth
@@ -186,7 +189,7 @@ Popup {
                         Layout.fillWidth: true
                         visible: !!panel.feedback
                         text: panel.feedback
-                        color: "#a9ecd9"
+                        color: Theme.success
                         font.pixelSize: 12
                     }
 
@@ -198,7 +201,7 @@ Popup {
                         Layout.fillWidth: true
                         visible: panel.service && panel.service.apps.length === 0
                         text: "Ứng dụng xuất hiện khi có thông báo trong Trung tâm thông báo Windows."
-                        color: "#a9b9cf"
+                        color: Theme.textSecondary
                         font.pixelSize: 12
                     }
 
@@ -214,7 +217,7 @@ Popup {
                                 leftPadding: choice.indicator.width + 8
                                 text: choice.text
                                 textFormat: Text.PlainText
-                                color: "#dce9f8"
+                                color: Theme.textPrimary
                                 font: choice.font
                                 elide: Text.ElideRight
                                 verticalAlignment: Text.AlignVCenter
@@ -242,7 +245,7 @@ Popup {
                     Layout.fillWidth: true
                     visible: panel.service && panel.service.inbox.length === 0
                     text: "Chưa có thông báo từ ứng dụng đã chọn."
-                    color: "#a9b9cf"
+                    color: Theme.textSecondary
                     font.pixelSize: 12
                 }
 
@@ -253,7 +256,7 @@ Popup {
                         required property var modelData
                         Layout.fillWidth: true
                         implicitHeight: message.implicitHeight + 16
-                        color: "#1b2433"
+                        color: Theme.backgroundSecondary
                         radius: 8
                         ColumnLayout {
                             id: message
@@ -265,7 +268,7 @@ Popup {
                             PanelLabel {
                                 Layout.fillWidth: true
                                 text: card.modelData.app + " · " + card.modelData.time
-                                color: "#83dfdf"
+                                color: Theme.primary
                                 font.pixelSize: 11
                             }
                             PanelLabel {

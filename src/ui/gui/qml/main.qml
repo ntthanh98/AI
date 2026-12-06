@@ -1,41 +1,55 @@
-// 应用主入口
+// Main window and lazily loaded settings window.
 import QtQuick
 import QtQuick.Window
 
 import "windows"
 
-// 主窗口作为根元素；初始隐藏，由 QmlAppHost.show_root 决定是否抢前台
 MainWindow {
     id: mainWindow
     visible: false
+    property string requestedSettingsTab: ""
 
-    // 设置窗口 - 使用 Loader 延迟加载（作为独立窗口）
+    onSettingsTabRequested: function(section) {
+        requestedSettingsTab = section
+        if (settingsLoader.item && settingsLoader.item.visible)
+            showSettings()
+        else
+            eventBridge.onOpenSettings()
+    }
+
+    function showSettings() {
+        const window = settingsLoader.item
+        if (requestedSettingsTab)
+            window.selectSection(requestedSettingsTab)
+        requestedSettingsTab = ""
+        if (window.visibility === Window.Minimized)
+            window.showNormal()
+        else
+            window.visible = true
+        window.raise()
+        window.requestActivate()
+    }
+
     Loader {
         id: settingsLoader
         active: false
-        source: "windows/SettingsWindow.qml"
-
-        onLoaded: {
-            item.visible = true
-            item.raise()
-            item.requestActivate()
+        sourceComponent: Component {
+            SettingsWindow {
+                talkLabel: mainWindow.talkLabel
+                onTalkRequested: mainWindow.talk()
+            }
         }
+        onLoaded: mainWindow.showSettings()
     }
 
-    // 监听 eventBridge 的信号来控制设置窗口
     Connections {
         target: eventBridge
 
         function onShowSettingsWindow() {
-            if (settingsLoader.active) {
-                // 已加载，直接显示
-                settingsLoader.item.visible = true
-                settingsLoader.item.raise()
-                settingsLoader.item.requestActivate()
-            } else {
-                // 首次加载
+            if (settingsLoader.item)
+                mainWindow.showSettings()
+            else
                 settingsLoader.active = true
-            }
         }
     }
 }
