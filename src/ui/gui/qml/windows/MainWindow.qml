@@ -10,11 +10,12 @@ Window {
 
     width: Math.min(450, Math.round(Screen.desktopAvailableHeight * 0.49))
     height: Math.round(width * 16 / 9)
-    minimumWidth: 300
-    minimumHeight: 530
+    minimumWidth: miniMode ? miniWidth : 300
+    minimumHeight: miniMode ? miniHeight : 530
     title: "Đào • XiaoZhi"
     color: "black"
     flags: Qt.Window | Qt.FramelessWindowHint
+           | (miniMode && miniPinned ? Qt.WindowStaysOnTopHint : 0)
     visible: false
 
     readonly property string phase: mainModel ? mainModel.facePhase : "idle"
@@ -27,10 +28,19 @@ Window {
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
     property bool presentedDownload: false
+    property bool miniMode: false
+    property bool miniPinned: false
+    readonly property int miniWidth: 254
+    readonly property int miniHeight: 266
+    property rect fullGeometry
+    readonly property string talkLabel: phase === "offline" ? "Thử lại"
+        : phase === "listening" && !autoMode ? "Gửi lời nói"
+        : autoMode ? (mainModel.buttonText || "Bắt đầu") : "Bấm để nói"
 
     onUpdateScreenChanged: {
         if (updateScreen) {
             presentedDownload = true
+            setMiniMode(false)
             updatePanel.close()
         } else if (presentedDownload) {
             presentedDownload = false
@@ -48,6 +58,35 @@ Window {
         eventBridge.onQuitRequest()
     }
 
+    function setMiniMode(enabled: bool) {
+        if (enabled === miniMode || (enabled && updateScreen))
+            return
+        if (enabled) {
+            fullGeometry = Qt.rect(x, y, width, height)
+            const corner = mochiDesktop.miniWindowPosition(miniWidth, miniHeight)
+            panelOpen = false
+            previewIndex = -1
+            miniMode = true
+            width = miniWidth
+            height = miniHeight
+            x = corner.x
+            y = corner.y
+        } else {
+            miniMode = false
+            width = fullGeometry.width
+            height = fullGeometry.height
+            x = fullGeometry.x
+            y = fullGeometry.y
+        }
+    }
+
+    function stopPlayback() {
+        if (nativeTrack)
+            nativeAudio.stop()
+        else
+            eventBridge.onAbort()
+    }
+
     function talk() {
         if (!mainModel || !eventBridge || updateScreen)
             return
@@ -63,12 +102,13 @@ Window {
         id: control
         property color inkColor: "#10121e"
         property color labelColor: "#e5f9ff"
+        property real cornerRadius: 16
         font.pixelSize: 13
         font.weight: Font.DemiBold
         background: Rectangle {
-            radius: 16
+            radius: control.cornerRadius
             color: control.down ? "#273045" : control.inkColor
-            border.color: control.activeFocus || control.hovered ? "#80edff" : "#40445d"
+            border.color: control.activeFocus || control.hovered || control.checked ? "#80edff" : "#40445d"
         }
         contentItem: Text {
             text: control.text
@@ -95,6 +135,7 @@ Window {
         anchors.right: parent.right
         anchors.margins: 24
         height: 30
+        visible: !root.miniMode
 
         DragHandler {
             target: null
@@ -112,6 +153,14 @@ Window {
         Row {
             anchors.right: parent.right
             spacing: 5
+            NeonButton {
+                objectName: "openMiniButton"
+                width: 45; height: 28
+                text: "Mini"
+                Accessible.name: "Mở Đào Mini"
+                enabled: !root.updateScreen
+                onClicked: root.setMiniMode(true)
+            }
             NeonButton {
                 width: 30; height: 28
                 text: "−"
@@ -131,6 +180,7 @@ Window {
         anchors.top: parent.top
         anchors.topMargin: parent.height * 0.15
         anchors.horizontalCenter: parent.horizontalCenter
+        visible: !root.miniMode
         text: root.previewIndex >= 0 ? mochiFace.faces[root.previewIndex][1]
              : root.phase === "thinking" ? "Đang suy nghĩ…"
              : root.phase === "offline" ? "Mất kết nối"
@@ -146,9 +196,9 @@ Window {
         id: musicWave
         objectName: "musicWave"
         anchors.horizontalCenter: parent.horizontalCenter
-        width: root.width * 0.76
-        height: 36
-        y: Math.round(root.height * 0.66 - height / 2)
+        width: root.miniMode ? 133 : root.width * 0.76
+        height: root.miniMode ? 18 : 36
+        y: root.miniMode ? 166 : Math.round(root.height * 0.66 - height / 2)
         visible: root.musicVisuals && !root.panelOpen && !root.updateScreen
 
         readonly property var samples: root.nativeAudio ? root.nativeAudio.waveform : []
@@ -156,6 +206,7 @@ Window {
         onSamplesChanged: if (visible) requestPaint()
         onVisibleChanged: if (visible) requestPaint()
         onWidthChanged: if (visible) requestPaint()
+        onHeightChanged: if (visible) requestPaint()
 
         onPaint: {
             const ctx = getContext("2d")
@@ -164,7 +215,7 @@ Window {
             const count = samples.length
             ctx.beginPath()
             ctx.strokeStyle = "#f7f7f7"
-            ctx.lineWidth = 1.7
+            ctx.lineWidth = root.miniMode ? 1.45 : 1.7
             ctx.lineJoin = "round"
             ctx.lineCap = "round"
             if (count < 2) {
@@ -190,6 +241,7 @@ Window {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.076
         width: parent.width * 0.78
+        visible: !root.miniMode
         spacing: 8
 
         Text {
@@ -265,10 +317,7 @@ Window {
                 Layout.preferredHeight: 40
                 inkColor: "#123341"
                 labelColor: root.cyan
-                text: root.phase === "offline" ? "Thử lại"
-                     : root.phase === "listening" && !root.autoMode ? "Gửi lời nói"
-                     : root.autoMode ? (mainModel.buttonText || "Bắt đầu")
-                     : "Bấm để nói"
+                text: root.talkLabel
                 onClicked: root.talk()
             }
             NeonButton {
@@ -282,7 +331,7 @@ Window {
                 visible: root.nativeTrack !== "" || root.serverTrack !== "" || root.phase === "speaking" || root.phase === "thinking"
                 text: "■"
                 Accessible.name: (root.nativeTrack || root.serverTrack) ? "Dừng phát nhạc" : "Dừng cuộc trò chuyện"
-                onClicked: root.nativeTrack ? root.nativeAudio.stop() : eventBridge.onAbort()
+                onClicked: root.stopPlayback()
             }
             NeonButton {
                 Layout.preferredWidth: 38
@@ -293,6 +342,111 @@ Window {
                     root.panelOpen = !root.panelOpen
                     if (!root.panelOpen)
                         root.previewIndex = -1
+                }
+            }
+        }
+    }
+
+    component MiniButton: NeonButton {
+        implicitWidth: implicitContentWidth + 16
+        implicitHeight: 25
+        font.pixelSize: 11
+        cornerRadius: 8
+    }
+
+    Item {
+        anchors.fill: parent
+        visible: root.miniMode
+
+        Item {
+            x: 18
+            y: 16
+            width: parent.width - 36
+            height: 25
+
+            DragHandler {
+                target: null
+                onActiveChanged: if (active) root.startSystemMove()
+            }
+
+            Text {
+                x: 2
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Đào"
+                color: "#e0faff"
+                font.pixelSize: 12
+                font.weight: Font.DemiBold
+            }
+
+            Row {
+                anchors.right: parent.right
+                spacing: 5
+
+                MiniButton {
+                    objectName: "miniPinButton"
+                    text: "Ghim"
+                    checkable: true
+                    checked: root.miniPinned
+                    inkColor: checked ? "#143b42" : root.ink
+                    Accessible.name: "Ghim Đào Mini trên cùng"
+                    onToggled: root.miniPinned = checked
+                }
+
+                MiniButton {
+                    objectName: "expandMiniButton"
+                    text: "Mở lớn"
+                    Accessible.name: "Mở cửa sổ Đào đầy đủ"
+                    onClicked: root.setMiniMode(false)
+                }
+            }
+        }
+
+        Column {
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 23
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: parent.width - 36
+            spacing: 10
+
+            Text {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                text: root.nativeAudio && root.nativeAudio.reconnecting ? root.nativeAudio.message
+                    : root.nativeTrack || root.serverTrack
+                      || (root.nativeAudio ? root.nativeAudio.message : "")
+                      || (mainModel && root.phase !== "idle" ? mainModel.statusText : "")
+                      || "Sẵn sàng"
+                color: root.nativeTrack || root.serverTrack ? "#e5f5ff" : "#87a7b7"
+                textFormat: Text.PlainText
+                elide: Text.ElideRight
+                font.pixelSize: 12
+            }
+
+            Row {
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 7
+
+                MiniButton {
+                    objectName: "miniTalkButton"
+                    text: root.talkLabel
+                    inkColor: "#143b42"
+                    labelColor: root.cyan
+                    onClicked: root.talk()
+                }
+
+                MiniButton {
+                    objectName: "miniPlayButton"
+                    text: "Phát"
+                    visible: root.nativeAudio !== null && root.nativeAudio.pending
+                    onClicked: root.nativeAudio.confirm()
+                }
+
+                MiniButton {
+                    objectName: "miniStopButton"
+                    text: "■  Dừng"
+                    Accessible.name: "Dừng phát nhạc"
+                    visible: root.nativeTrack !== "" || root.serverTrack !== ""
+                    onClicked: root.stopPlayback()
                 }
             }
         }

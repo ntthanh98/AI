@@ -5,7 +5,7 @@ from time import monotonic
 from urllib.parse import urlsplit
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, Property, QSettings, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, QPoint, Property, QSettings, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from src.core.event_bus import EventBus, Events
@@ -276,6 +276,18 @@ class GuiViewManager(QObject):
     @property
     def settings_model(self):
         return self._settings.settings_model
+
+    @Slot(int, int, result=QPoint)
+    def miniWindowPosition(self, width: int, height: int) -> QPoint:
+        window = self._host.root_window()
+        screen = window.screen()
+        if screen is None:
+            return window.position()
+        area = screen.availableGeometry()
+        return QPoint(
+            area.x() + max(0, area.width() - width - 18),
+            area.y() + max(0, area.height() - height - 18),
+        )
 
     @Slot()
     def toggle_window(self):
