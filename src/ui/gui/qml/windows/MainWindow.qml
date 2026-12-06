@@ -20,6 +20,19 @@ Window {
     readonly property string phase: mainModel ? mainModel.facePhase : "idle"
     readonly property bool autoMode: mainModel ? mainModel.autoMode : false
     readonly property var updates: mainModel ? mainModel.updates : null
+    readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
+    property bool showUpdateResult: updates !== null && updates.result !== ""
+    property bool presentedDownload: false
+
+    onUpdateScreenChanged: {
+        if (updateScreen) {
+            presentedDownload = true
+            updatePanel.close()
+        } else if (presentedDownload) {
+            presentedDownload = false
+            updatePanel.open()
+        }
+    }
     property int previewIndex: -1
     property bool panelOpen: false
     onPhaseChanged: previewIndex = -1
@@ -32,7 +45,7 @@ Window {
     }
 
     function talk() {
-        if (!mainModel || !eventBridge)
+        if (!mainModel || !eventBridge || updateScreen)
             return
         if (autoMode) {
             eventBridge.onAutoStart()
@@ -264,15 +277,137 @@ Window {
             }
             RowLayout {
                 NeonButton {
-                    text: root.updates && root.updates.busy ? "Đang kiểm tra…" : "Kiểm tra ngay"
+                    text: root.updates && root.updates.busy ? "Đang xử lý…" : "Cập nhật ngay"
                     enabled: root.updates && !root.updates.busy
-                    onClicked: root.updates.check()
+                    onClicked: root.updates.updateNow()
                 }
                 NeonButton {
                     text: "Đóng"
                     onClicked: updatePanel.close()
                 }
             }
+        }
+    }
+
+    Connections {
+        target: root.updates
+        function onRestartRequested() {
+            if (eventBridge)
+                eventBridge.onQuitRequest()
+        }
+    }
+
+    Rectangle {
+        id: matrixScreen
+        anchors.fill: parent
+        z: 20
+        color: "#020908"
+        visible: root.updateScreen || opacity > 0
+        opacity: root.updateScreen ? 1 : 0
+        Behavior on opacity { NumberAnimation { duration: 270 } }
+
+        MouseArea { anchors.fill: parent }
+
+        Canvas {
+            id: rain
+            anchors.fill: parent
+            opacity: revealMatrix.running ? 0 : 0.82
+            Behavior on opacity { NumberAnimation { duration: 650 } }
+
+            property var drops: []
+            property string glyphs: "01アイウエオカキクケコ"
+
+            Timer {
+                interval: 48
+                repeat: true
+                running: root.updateScreen && !revealMatrix.running
+                onTriggered: rain.requestPaint()
+            }
+
+            onWidthChanged: drops = []
+            onHeightChanged: drops = []
+
+            onPaint: {
+                const context = getContext("2d")
+                const size = 17
+                const columns = Math.ceil(width / size)
+                if (drops.length !== columns) {
+                    drops = Array.from({length: columns}, () => -Math.random() * height)
+                    context.fillStyle = "#020908"
+                } else {
+                    context.fillStyle = "rgba(2, 9, 8, 0.18)"
+                }
+                context.fillRect(0, 0, width, height)
+                context.font = "13px monospace"
+                for (let i = 0; i < columns; ++i) {
+                    const y = drops[i]
+                    context.fillStyle = i % 5 === 0 ? "#adffe5" : "#22bd81"
+                    context.fillText(glyphs[Math.floor(Math.random() * glyphs.length)], i * size, y)
+                    drops[i] = y > height + 25 ? -Math.random() * height * 0.35 : y + 6 + i % 8
+                }
+            }
+        }
+
+        Timer {
+            id: revealMatrix
+            interval: 520
+        }
+
+        Connections {
+            target: root
+            function onUpdateScreenChanged() {
+                if (root.updateScreen)
+                    revealMatrix.restart()
+            }
+        }
+
+        Rectangle {
+            width: Math.min(parent.width - 44, 345)
+            height: matrixLabel.implicitHeight + 38
+            anchors.centerIn: parent
+            radius: 20
+            color: "#ef071714"
+            border.color: "#5cf2be"
+            Text {
+                id: matrixLabel
+                anchors.centerIn: parent
+                width: parent.width - 28
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: root.updates ? root.updates.status : ""
+                color: "#bcffec"
+                font.pixelSize: 18
+                font.bold: true
+            }
+        }
+    }
+
+    Rectangle {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 67
+        width: Math.min(parent.width - 40, resultLabel.implicitWidth + 30)
+        height: resultLabel.implicitHeight + 22
+        radius: 15
+        color: "#122b25"
+        border.color: "#60e3b6"
+        visible: root.showUpdateResult
+        z: 10
+        Text {
+            id: resultLabel
+            anchors.centerIn: parent
+            width: parent.width - 24
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            color: "#c8ffed"
+            text: !root.updates ? "" : root.updates.result === "success"
+                ? "Đã cập nhật Mochi " + root.updates.version
+                : "Không áp dụng được cập nhật. Mochi đã mở lại."
+        }
+        Timer {
+            interval: 4500
+            running: root.showUpdateResult
+            onTriggered: root.showUpdateResult = false
         }
     }
 

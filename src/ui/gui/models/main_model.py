@@ -114,6 +114,7 @@ class MainModel(BaseModel):
             self.mouthChanged.emit()
 
     def set_face_phase(self, phase: str) -> None:
+        self._updates.setConversationActive(phase in ("listening", "thinking", "speaking"))
         self._waiting.stop()
         if phase == "thinking":
             self._waiting.start(20000)
