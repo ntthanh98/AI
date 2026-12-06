@@ -25,6 +25,7 @@ Window {
     readonly property bool musicVisuals: nativeAudio ? nativeAudio.visualActive : false
     readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
+    readonly property var reminders: mochiDesktop ? mochiDesktop.reminders : null
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
     property bool presentedDownload: false
@@ -42,6 +43,7 @@ Window {
             presentedDownload = true
             setMiniMode(false)
             updatePanel.close()
+            remindersPanel.close()
         } else if (presentedDownload) {
             presentedDownload = false
             updatePanel.open()
@@ -78,6 +80,13 @@ Window {
             x = fullGeometry.x
             y = fullGeometry.y
         }
+    }
+
+    function openReminders() {
+        if (!reminders || updateScreen)
+            return
+        setMiniMode(false)
+        remindersPanel.open()
     }
 
     function stopPlayback() {
@@ -303,6 +312,10 @@ Window {
             NeonButton {
                 text: "YouTube"
                 onClicked: youtubePanel.open()
+            }
+            NeonButton {
+                text: "Nhắc việc"
+                onClicked: root.openReminders()
             }
             NeonButton {
                 text: "Cập nhật"
@@ -625,6 +638,25 @@ Window {
         function onShowYouTube() {
             youtubePanel.open()
         }
+    }
+
+    NeonButton {
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: root.miniMode ? 47 : 62
+        height: 25
+        visible: root.reminders !== null && root.reminders.dueCount > 0 && !root.updateScreen
+        text: "Đến giờ nhắc · " + (root.reminders ? root.reminders.dueCount : 0)
+        inkColor: "#23444d"
+        onClicked: root.openReminders()
+    }
+
+    RemindersPopup {
+        id: remindersPanel
+        objectName: "remindersPanel"
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 28, 390)
+        height: Math.min(root.height - 40, 510)
+        reminders: root.reminders
     }
 
     Popup {

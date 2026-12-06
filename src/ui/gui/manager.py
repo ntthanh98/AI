@@ -7,6 +7,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, QPoint, Property, QSettings, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import QApplication
 
 from src.core.event_bus import EventBus, Events
 from src.core.task_manager import TaskManager
@@ -15,6 +16,7 @@ from src.ui.gui.i18n_bridge import I18nBridge
 from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
+from src.ui.gui.services.reminders import Reminders
 from src.ui.gui.services.server_music import server_track_message
 from src.ui.gui.services.youtube_audio import YouTubeAudio
 from src.ui.gui.services.youtube_player import YouTubePlayer
@@ -45,6 +47,8 @@ class GuiViewManager(QObject):
         self._event_bus = event_bus
         self._network_config = config_manager
         self._mochi_settings = QSettings("Mochi", "Mochi Windows")
+        self._reminders = Reminders(self._mochi_settings, self)
+        self._reminders.due.connect(self._notify_reminder)
         self._youtube = YouTubePlayer(self._mochi_settings, self)
         self._youtube_audio = YouTubeAudio(self)
         self._running = False
@@ -93,12 +97,14 @@ class GuiViewManager(QObject):
         # Windows 上主动显示主窗口，避免它留在启动器后面。
         self._host.show_root(activate=sys.platform == "win32")
         self._setup_tray()
+        self._reminders.start()
         self.set_emotion("neutral")
         logger.info("GuiViewManager: GUI 启动完成")
 
     async def close(self):
         logger.info("GuiViewManager: 正在关闭...")
         self._running = False
+        self._reminders.close()
         self._youtube.reset()
         self._youtube_audio.close()
         self._event_bus.off(Events.UI_TOGGLE_WINDOW, self._on_toggle_window)
@@ -123,6 +129,16 @@ class GuiViewManager(QObject):
             on_show=self._host.show_root,
             on_quit=self._request_quit,
         )
+
+    @Property(QObject, constant=True)
+    def reminders(self):
+        return self._reminders
+
+    @Slot(str, str)
+    def _notify_reminder(self, title: str, body: str) -> None:
+        QApplication.beep()
+        if self._tray_service:
+            self._tray_service.notify(title, body)
 
     def _request_quit(self) -> None:
         self._tasks.spawn(

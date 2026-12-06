@@ -103,6 +103,7 @@ class TrayService(QObject):
             on_locale_changed(self._on_locale_changed)
 
             self._tray.setContextMenu(self._menu)
+            self._tray.messageClicked.connect(on_show)
 
             # 双击激活
             self._tray.activated.connect(
@@ -116,6 +117,10 @@ class TrayService(QObject):
         except Exception as e:
             logger.error(f"系统托盘初始化失败: {e}", exc_info=True)
             return False
+
+    def notify(self, title: str, body: str) -> None:
+        if self._tray and self._tray.isVisible() and QSystemTrayIcon.supportsMessages():
+            self._tray.showMessage(title, body)
 
     def hide(self):
         """隐藏托盘."""
