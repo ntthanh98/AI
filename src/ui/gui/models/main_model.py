@@ -19,6 +19,7 @@ class MainModel(BaseModel):
     mouthChanged = Signal()
     ttsTextChanged = Signal()
     mediaLineChanged = Signal()
+    serverTrackChanged = Signal()
     emotionUrlChanged = Signal()
     statusTextChanged = Signal()
     connectedChanged = Signal()
@@ -42,6 +43,7 @@ class MainModel(BaseModel):
         self._waiting.timeout.connect(lambda: self.set_face_phase("idle"))
         self._tts_text = ""
         self._media_line = ""
+        self._server_track = ""
         self._emotion_url = ""
         self._status_text = ""
         self._connected = False
@@ -91,6 +93,15 @@ class MainModel(BaseModel):
     @Property(QObject, constant=True)
     def updates(self):
         return self._updates
+
+    @Property(str, notify=serverTrackChanged)
+    def serverTrack(self) -> str:
+        return self._server_track
+
+    def set_server_track(self, title: str) -> None:
+        if self._server_track != title:
+            self._server_track = title
+            self.serverTrackChanged.emit()
 
     @Property(str, notify=faceChanged)
     def facePhase(self) -> str:

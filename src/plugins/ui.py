@@ -134,10 +134,16 @@ class UIPlugin(Plugin):
 
     async def on_incoming_json(self, message) -> None:
         self._presenter.show_protocol_message(message)
-        if isinstance(message, dict) and message.get("type") == "stt":
+        if not isinstance(message, dict):
+            return
+        if message.get("type") == "stt":
             search = getattr(self.viewport, "try_youtube_search", None)
             if search is not None:
                 search(message.get("text", ""), from_voice=True)
+        elif message.get("type") in ("tts", "music"):
+            handle_music = getattr(self.viewport, "handle_server_music", None)
+            if handle_music is not None:
+                handle_music(message)
 
     async def on_device_state_changed(self, state) -> None:
         if self.is_first:

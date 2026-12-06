@@ -2,6 +2,7 @@
 
 import sys
 from time import monotonic
+from urllib.parse import urlsplit
 from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Property, QSettings, QUrl, Signal, Slot
@@ -14,11 +15,12 @@ from src.ui.gui.i18n_bridge import I18nBridge
 from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
+from src.ui.gui.services.server_music import server_track_message
 from src.ui.gui.services.youtube_player import YouTubePlayer
 from src.ui.gui.services.youtube_search import music_command, search_url
 from src.ui.gui.settings_controller import SettingsController
 from src.ui.shared.bridge import EventBridge
-from src.utils.config_manager import ConfigManager
+from src.utils.config_manager import ConfigManager, get_config
 
 logger = get_logger()
 
@@ -40,6 +42,7 @@ class GuiViewManager(QObject):
     ):
         super().__init__()
         self._event_bus = event_bus
+        self._network_config = config_manager
         self._mochi_settings = QSettings("Mochi", "Mochi Windows")
         self._youtube = YouTubePlayer(self._mochi_settings, self)
         self._running = False
@@ -134,7 +137,7 @@ class GuiViewManager(QObject):
         return self._running
 
     def try_youtube_search(self, text: str, *, from_voice: bool = False) -> bool:
-        if not self._running or not isinstance(text, str):
+        if not self._running or not isinstance(text, str) or self.usesServerMusic():
             return False
         command = music_command(text)
         if command is None:
@@ -167,6 +170,38 @@ class GuiViewManager(QObject):
         return True
 
     @Slot(result=bool)
+    def hasCustomXiaoZhiServer(self) -> bool:
+        try:
+            config = self._network_config or get_config()
+            ota = config.get_config("SYSTEM_OPTIONS.NETWORK.OTA_VERSION_URL", "")
+            host = (urlsplit(ota or "").hostname or "").lower()
+        except (RuntimeError, ValueError):
+            return False
+        return bool(host and host not in {"xiaozhi.me", "tenclass.net"}
+                    and not host.endswith((".xiaozhi.me", ".tenclass.net")))
+
+    @Slot(result=bool)
+    def usesServerMusic(self) -> bool:
+        return self.hasCustomXiaoZhiServer() and self._mochi_settings.value(
+            "youtube/useXiaoZhiServer", False, type=bool
+        )
+
+    @Slot(bool)
+    def setServerMusic(self, enabled: bool) -> None:
+        if enabled and not self.hasCustomXiaoZhiServer():
+            return
+        self._mochi_settings.setValue("youtube/useXiaoZhiServer", enabled)
+        if not enabled:
+            self._main_model.set_server_track("")
+
+    def handle_server_music(self, message: dict) -> None:
+        if not self.usesServerMusic():
+            return
+        title = server_track_message(message)
+        if title is not None:
+            self._main_model.set_server_track(title)
+
+    @Slot(result=bool)
     def youTubeInBrowser(self) -> bool:
         return self._mochi_settings.value("youtube/useExternalBrowser", False, type=bool)
 
@@ -190,9 +225,13 @@ class GuiViewManager(QObject):
         self._main_model.set_emotion_url(url)
 
     def set_face_phase(self, phase: str) -> None:
+        if phase in ("idle", "offline"):
+            self._main_model.set_server_track("")
         self._main_model.set_face_phase(phase)
 
     def set_status(self, status: str, connected: bool = True) -> None:
+        if not connected:
+            self._main_model.set_server_track("")
         self._main_model.set_status(status, connected)
 
     def set_button_text(self, text: str) -> None:

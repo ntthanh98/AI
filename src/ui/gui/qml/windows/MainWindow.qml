@@ -19,6 +19,7 @@ Window {
 
     readonly property string phase: mainModel ? mainModel.facePhase : "idle"
     readonly property bool autoMode: mainModel ? mainModel.autoMode : false
+    readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
@@ -129,6 +130,7 @@ Window {
         text: root.previewIndex >= 0 ? mochiFace.faces[root.previewIndex][1]
              : root.phase === "thinking" ? "Đang suy nghĩ…"
              : root.phase === "offline" ? "Mất kết nối"
+             : root.serverTrack ? "Đang phát nhạc"
              : root.phase === "speaking" ? "Đang nói" : (mainModel ? mainModel.statusText : "")
         color: root.phase === "offline" ? "#ff9bcb" : root.cyan
         font.pixelSize: 14
@@ -145,7 +147,7 @@ Window {
         Text {
             Layout.fillWidth: true
             visible: text.length > 0
-            text: mainModel ? mainModel.ttsText : ""
+            text: root.serverTrack || (mainModel ? mainModel.ttsText : "")
             textFormat: Text.PlainText
             color: "#dbd9e9"
             horizontalAlignment: Text.AlignHCenter
@@ -224,9 +226,9 @@ Window {
             NeonButton {
                 Layout.preferredWidth: 38
                 Layout.preferredHeight: 40
-                visible: root.phase === "speaking" || root.phase === "thinking"
+                visible: root.serverTrack !== "" || root.phase === "speaking" || root.phase === "thinking"
                 text: "■"
-                Accessible.name: "Dừng cuộc trò chuyện"
+                Accessible.name: root.serverTrack ? "Dừng phát nhạc" : "Dừng cuộc trò chuyện"
                 onClicked: eventBridge.onAbort()
             }
             NeonButton {
@@ -256,6 +258,7 @@ Window {
 
         onOpened: {
             externalBrowser.checked = mochiDesktop.youTubeInBrowser()
+            serverMusic.checked = mochiDesktop.usesServerMusic()
             showApiKey = player && !player.configured
         }
         onClosed: if (player) player.reset()
@@ -278,6 +281,7 @@ Window {
                     color: root.cyan
                 }
                 NeonButton {
+                    visible: !serverMusic.checked
                     text: "Khóa API"
                     onClicked: youtubePanel.showApiKey = !youtubePanel.showApiKey
                 }
@@ -287,13 +291,33 @@ Window {
                 }
             }
             Switch {
+                id: serverMusic
+                text: "Phát qua server XiaoZhi"
+                enabled: mochiDesktop && mochiDesktop.hasCustomXiaoZhiServer()
+                onToggled: {
+                    mochiDesktop.setServerMusic(checked)
+                    if (checked && youtubePanel.player)
+                        youtubePanel.player.reset()
+                }
+            }
+            Text {
+                Layout.fillWidth: true
+                visible: serverMusic.checked || !serverMusic.enabled
+                color: "#a9dce5"
+                wrapMode: Text.Wrap
+                text: serverMusic.checked
+                    ? "Đóng bảng này, bấm mic và nói tên bài để server xử lý."
+                    : "Cần cấu hình OTA của server riêng trong Cài đặt hệ thống để dùng chế độ này."
+            }
+            Switch {
                 id: externalBrowser
                 text: "Lệnh Đào mở trình duyệt (kiểu cũ)"
+                visible: !serverMusic.checked
                 onToggled: mochiDesktop.setYouTubeInBrowser(checked)
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: youtubePanel.showApiKey
+                visible: youtubePanel.showApiKey && !serverMusic.checked
                 TextField {
                     id: apiKey
                     Layout.fillWidth: true
@@ -312,6 +336,7 @@ Window {
             }
             RowLayout {
                 Layout.fillWidth: true
+                visible: !serverMusic.checked
                 TextField {
                     id: youtubeQuery
                     Layout.fillWidth: true
@@ -327,6 +352,7 @@ Window {
             }
             Text {
                 Layout.fillWidth: true
+                visible: !serverMusic.checked
                 text: youtubeLoader.status === Loader.Error
                     ? "Không mở được trình phát trong Đào."
                     : (youtubePanel.player ? youtubePanel.player.status : "")
