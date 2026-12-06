@@ -17,6 +17,7 @@ from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
 from src.ui.gui.services.reminders import Reminders
+from src.ui.gui.services.windows_notifications import WindowsNotifications
 from src.ui.gui.services.server_music import server_track_message
 from src.ui.gui.services.youtube_audio import YouTubeAudio
 from src.ui.gui.services.youtube_player import YouTubePlayer
@@ -65,6 +66,9 @@ class GuiViewManager(QObject):
         self._i18n_bridge = I18nBridge()
         self._host = QmlAppHost()
         self._main_model = MainModel()
+        self._windows_notifications = WindowsNotifications(
+            self._mochi_settings, self._tasks, self._can_read_windows_notification, self
+        )
         self._emotion_service = EmotionService()
         self._settings = SettingsController(
             event_bus,
@@ -98,6 +102,7 @@ class GuiViewManager(QObject):
         self._host.show_root(activate=sys.platform == "win32")
         self._setup_tray()
         self._reminders.start()
+        self._windows_notifications.start()
         self.set_emotion("neutral")
         logger.info("GuiViewManager: GUI 启动完成")
 
@@ -105,6 +110,7 @@ class GuiViewManager(QObject):
         logger.info("GuiViewManager: 正在关闭...")
         self._running = False
         self._reminders.close()
+        await self._windows_notifications.close()
         self._youtube.reset()
         self._youtube_audio.close()
         self._event_bus.off(Events.UI_TOGGLE_WINDOW, self._on_toggle_window)
@@ -128,6 +134,16 @@ class GuiViewManager(QObject):
         self._tray_service.setup(
             on_show=self._host.show_root,
             on_quit=self._request_quit,
+        )
+
+    @Property(QObject, constant=True)
+    def windowsNotifications(self):
+        return self._windows_notifications
+
+    def _can_read_windows_notification(self) -> bool:
+        return (
+            self._main_model.facePhase in ("idle", "offline")
+            and not (self._youtube_audio.title or self._youtube.videoId or self._main_model.serverTrack)
         )
 
     @Property(QObject, constant=True)

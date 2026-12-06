@@ -26,6 +26,7 @@ Window {
     readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
     readonly property var reminders: mochiDesktop ? mochiDesktop.reminders : null
+    readonly property var windowsNotifications: mochiDesktop ? mochiDesktop.windowsNotifications : null
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
     property bool presentedDownload: false
@@ -44,6 +45,7 @@ Window {
             setMiniMode(false)
             updatePanel.close()
             remindersPanel.close()
+            notificationsPanel.close()
         } else if (presentedDownload) {
             presentedDownload = false
             updatePanel.open()
@@ -306,9 +308,10 @@ Window {
             }
         }
 
-        RowLayout {
+        GridLayout {
             Layout.alignment: Qt.AlignHCenter
             visible: root.panelOpen
+            columns: root.windowsNotifications && root.windowsNotifications.supported ? 2 : 3
             NeonButton {
                 text: "YouTube"
                 onClicked: youtubePanel.open()
@@ -316,6 +319,11 @@ Window {
             NeonButton {
                 text: "Nhắc việc"
                 onClicked: root.openReminders()
+            }
+            NeonButton {
+                text: "Thông báo Windows"
+                visible: root.windowsNotifications !== null && root.windowsNotifications.supported
+                onClicked: notificationsPanel.open()
             }
             NeonButton {
                 text: "Cập nhật"
@@ -657,6 +665,15 @@ Window {
         width: Math.min(root.width - 28, 390)
         height: Math.min(root.height - 40, 510)
         reminders: root.reminders
+    }
+
+    WindowsNotificationsPopup {
+        id: notificationsPanel
+        objectName: "windowsNotificationsPanel"
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 28, 410)
+        height: Math.min(root.height - 40, 545)
+        service: root.windowsNotifications
     }
 
     Popup {
