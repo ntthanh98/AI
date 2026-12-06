@@ -8,6 +8,7 @@ Item {
     property string phase: "idle"
     property string emotion: "neutral"
     property real mouthLevel: 0
+    property bool singing: false
     property bool blink: false
     property real sweep: 0
 
@@ -28,8 +29,9 @@ Item {
     readonly property string expression: previewFace || (
         phase === "offline" ? "sad"
         : phase === "speaking" ? (emotions[emotion] || "speaking")
+        : singing ? "speaking"
         : phase === "idle" && sleepy ? "sleepy" : phase)
-    readonly property bool talking: phase === "speaking" && !previewFace
+    readonly property bool talking: (phase === "speaking" || singing) && !previewFace
     readonly property bool smile: expression === "happy" || expression === "laughing"
     readonly property bool openMouth: talking || expression === "speaking"
                                      || expression === "surprised" || expression === "laughing"

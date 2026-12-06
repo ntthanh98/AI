@@ -21,6 +21,7 @@ Window {
     readonly property bool autoMode: mainModel ? mainModel.autoMode : false
     readonly property var nativeAudio: mochiDesktop ? mochiDesktop.youtubeAudio : null
     readonly property string nativeTrack: nativeAudio ? nativeAudio.title : ""
+    readonly property bool musicVisuals: nativeAudio ? nativeAudio.visualActive : false
     readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
@@ -84,7 +85,8 @@ Window {
         previewFace: root.previewIndex < 0 ? "" : faces[root.previewIndex][0]
         phase: root.phase
         emotion: mainModel ? mainModel.faceEmotion : "neutral"
-        mouthLevel: mainModel ? mainModel.mouthLevel : 0
+        singing: root.musicVisuals && root.phase === "idle"
+        mouthLevel: singing ? root.nativeAudio.mouthLevel : (mainModel ? mainModel.mouthLevel : 0)
     }
 
     Item {
@@ -137,6 +139,49 @@ Window {
         color: root.phase === "offline" ? "#ff9bcb" : root.cyan
         font.pixelSize: 14
         font.weight: Font.Medium
+    }
+
+    Canvas {
+        id: musicWave
+        objectName: "musicWave"
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: root.width * 0.76
+        height: 36
+        y: Math.round(root.height * 0.66 - height / 2)
+        visible: root.musicVisuals && !root.panelOpen && !root.updateScreen
+
+        readonly property var samples: root.nativeAudio ? root.nativeAudio.waveform : []
+
+        onSamplesChanged: if (visible) requestPaint()
+        onVisibleChanged: if (visible) requestPaint()
+        onWidthChanged: if (visible) requestPaint()
+
+        onPaint: {
+            const ctx = getContext("2d")
+            ctx.clearRect(0, 0, width, height)
+            const middle = height / 2
+            const count = samples.length
+            ctx.beginPath()
+            ctx.strokeStyle = "#f7f7f7"
+            ctx.lineWidth = 1.7
+            ctx.lineJoin = "round"
+            ctx.lineCap = "round"
+            if (count < 2) {
+                ctx.moveTo(2, middle)
+                ctx.lineTo(width - 2, middle)
+            } else {
+                for (let i = 0; i < count; ++i) {
+                    const x = 2 + i * (width - 4) / (count - 1)
+                    const sample = samples[i]
+                    const y = middle - sample * Math.abs(sample) * (middle - 4)
+                    if (i === 0)
+                        ctx.moveTo(x, y)
+                    else
+                        ctx.lineTo(x, y)
+                }
+            }
+            ctx.stroke()
+        }
     }
 
     ColumnLayout {
