@@ -5,7 +5,8 @@ export default defineConfig({
   title: "PY-XIAOZHI",
   description:
     "py-xiaozhi is a Python-based Xiaozhi voice client for learning and experiencing AI voice features without hardware.",
-  base: "/py-xiaozhi/",
+  // GitHub Pages serves the site under /py-xiaozhi/, while Vercel serves it at the domain root.
+  base: process.env.VERCEL ? "/" : "/py-xiaozhi/",
   locales: {
     root: {
       label: "English",
