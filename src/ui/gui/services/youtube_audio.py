@@ -13,8 +13,12 @@ from PySide6 import QtMultimedia
 from PySide6.QtCore import QObject, Property, QProcess, QTimer, QUrl, Signal, Slot
 from PySide6.QtMultimedia import QAudioFormat, QAudioOutput, QMediaPlayer
 
+from src.ui.gui.services.youtube_audio_worker import VIDEO_ID
+
 
 _WAVE_POINTS = 64
+_STREAM_TIMEOUT_MS = 18000
+_EOF_TOLERANCE_MS = 2500
 _PCM_FORMATS = {
     QAudioFormat.SampleFormat.UInt8: (np.uint8, 128.0, 128.0),
     QAudioFormat.SampleFormat.Int16: (np.int16, 32768.0, 0.0),
@@ -56,6 +60,16 @@ class YouTubeAudio(QObject):
         self._url = ""
         self._job = ""
         self._autoplay = False
+        self._video_id = ""
+        self._position = 0
+        self._duration = 0
+        self._retried = False
+        self._resume_at = None
+        self._queued_search = None
+        self._retry_timer = QTimer(self, singleShot=True, interval=350)
+        self._retry_timer.timeout.connect(self._refresh_stream)
+        self._stream_timer = QTimer(self, singleShot=True, interval=_STREAM_TIMEOUT_MS)
+        self._stream_timer.timeout.connect(self._stream_timed_out)
         self._process = QProcess(self)
         self._process.finished.connect(self._finished)
         self._process.errorOccurred.connect(self._process_error)
@@ -74,6 +88,9 @@ class YouTubeAudio(QObject):
         self._player.setAudioOutput(self._output)
         self._player.mediaStatusChanged.connect(self._media_status)
         self._player.errorOccurred.connect(self._playback_error)
+        self._player.positionChanged.connect(self._remember_position)
+        self._player.durationChanged.connect(self._remember_duration)
+        self._player.seekableChanged.connect(lambda _seekable: self._resume_if_ready())
 
         buffer_output = getattr(QtMultimedia, "QAudioBufferOutput", None)
         if buffer_output is not None:
@@ -142,7 +159,11 @@ class YouTubeAudio(QObject):
 
     @Property(bool, notify=changed)
     def busy(self):
-        return bool(self._job)
+        return bool(self._job) or self.reconnecting
+
+    @Property(bool, notify=changed)
+    def reconnecting(self):
+        return self._resume_at is not None
 
     @Property(bool, notify=changed)
     def pending(self):
@@ -175,6 +196,11 @@ class YouTubeAudio(QObject):
                                     "pytubefix==11.4.0"], 120000)
 
     def search(self, query, autoplay):
+        if self.reconnecting or self._queued_search is not None:
+            self.stop()
+            if self._process.state() != QProcess.ProcessState.NotRunning:
+                self._queued_search = (query, autoplay)
+                return
         if self.busy or self._process.state() != QProcess.ProcessState.NotRunning:
             return
         if not self.installed:
@@ -183,8 +209,11 @@ class YouTubeAudio(QObject):
         self.stop()
         self._autoplay = autoplay
         self._notify("Đang tìm: " + query)
+        self._run_worker("search", query)
+
+    def _run_worker(self, job, *args):
         worker = Path(__file__).with_name("youtube_audio_worker.py")
-        self._start("search", sys.executable, [str(worker), query], 35000)
+        self._start(job, sys.executable, [str(worker), *args], 35000)
 
     def _finished(self, code, _status):
         job, self._job = self._job, ""
@@ -192,6 +221,9 @@ class YouTubeAudio(QObject):
         data = bytes(self._process.readAllStandardOutput())
         self._process.readAllStandardError()
         if not job:
+            queued, self._queued_search = self._queued_search, None
+            if queued is not None:
+                self.search(*queued)
             return
         if job == "install":
             importlib.invalidate_caches()
@@ -199,19 +231,31 @@ class YouTubeAudio(QObject):
                          else "Cài bộ phát thất bại.")
             return
         if code:
-            self._notify("YouTube chưa cung cấp được luồng âm thanh cho bài này.")
+            if job == "refresh":
+                self._recovery_failed()
+            else:
+                self._notify("YouTube chưa cung cấp được luồng âm thanh cho bài này.")
             return
         try:
             result = json.loads(data)
-            title, url = result["title"], result["url"]
+            title, url, video_id = result["title"], result["url"], result["video_id"]
+            if not VIDEO_ID.fullmatch(video_id) or (job == "refresh" and video_id != self._video_id):
+                raise ValueError
             parsed = urlsplit(url)
             host = parsed.hostname or ""
             if parsed.scheme != "https" or not host.endswith(".googlevideo.com") or not title.strip():
                 raise ValueError
         except (ValueError, TypeError, KeyError, AttributeError):
-            self._notify("Chưa tìm được bài khớp có luồng âm thanh phát được.")
+            if job == "refresh":
+                self._recovery_failed()
+            else:
+                self._notify("Chưa tìm được bài khớp có luồng âm thanh phát được.")
             return
-        self._url = url
+        if job == "refresh":
+            self._stream_timer.start()
+            self._player.setSource(QUrl(url))
+            return
+        self._video_id, self._url = video_id, url
         self._candidate = title.strip()[:240]
         if self._autoplay:
             self.confirm()
@@ -239,11 +283,17 @@ class YouTubeAudio(QObject):
 
     @Slot()
     def stop(self):
-        if self._job == "search":
+        self._retry_timer.stop()
+        self._stream_timer.stop()
+        self._queued_search = None
+        if self._job in ("search", "refresh"):
             self._job = ""
             self._timer.stop()
             self._process.kill()
-        self._title = self._url = ""
+        self._title = self._url = self._video_id = ""
+        self._resume_at = None
+        self._position = self._duration = 0
+        self._retried = False
         self._clear_visuals()
         self._player.stop()
         self._player.setSource(QUrl())
@@ -258,22 +308,102 @@ class YouTubeAudio(QObject):
         self.stop()
 
     def _timeout(self):
-        self._job = ""
-        self._process.kill()
-        self._notify("Quá thời gian xử lý. Hãy thử lại.")
+        if self._job == "refresh":
+            self._recovery_failed()
+        else:
+            self._job = ""
+            self._process.kill()
+            self._notify("Quá thời gian xử lý. Hãy thử lại.")
 
     def _process_error(self, error):
         if self._job and error == QProcess.ProcessError.FailedToStart:
-            self._job = ""
+            job, self._job = self._job, ""
             self._timer.stop()
-            self._notify("Không chạy được bộ phát. Kiểm tra Python và uv.")
+            if job == "refresh":
+                self._recovery_failed()
+            else:
+                self._notify("Không chạy được bộ phát. Kiểm tra Python và uv.")
+
+    def _remember_position(self, position):
+        if self._title and not self.reconnecting:
+            self._position = max(self._position, position)
+
+    def _remember_duration(self, duration):
+        if self._title and not self.reconnecting and duration > 0:
+            self._duration = duration
 
     def _media_status(self, status):
-        if self._title and status == QMediaPlayer.MediaStatus.EndOfMedia:
-            self.stop()
-
-    def _playback_error(self, _error, _details):
         if not self._title:
             return
+        if self.reconnecting:
+            self._resume_if_ready()
+            return
+        states = QMediaPlayer.MediaStatus
+        if status == states.StalledMedia:
+            if not self._stream_timer.isActive():
+                self._stream_timer.start()
+        else:
+            self._stream_timer.stop()
+            if status == states.EndOfMedia:
+                if self._duration - self._position > _EOF_TOLERANCE_MS:
+                    self._recover_stream()
+                else:
+                    self.stop()
+
+    def _playback_error(self, error, _details):
+        if not self._title or error == QMediaPlayer.Error.NoError:
+            return
+        if self.reconnecting:
+            # Errors delivered while retiring the previous source are stale.
+            if not self._retry_timer.isActive() and self._job != "refresh":
+                self._recovery_failed()
+            return
+        self._recover_stream()
+
+    def _stream_timed_out(self):
+        if self.reconnecting:
+            self._recovery_failed()
+        elif self._title:
+            self._recover_stream()
+
+    def _recover_stream(self):
+        if not self._video_id or self._retried:
+            self._recovery_failed()
+            return
+        self._retried = True
+        self._resume_at = self._position
+        self._stream_timer.stop()
+        self._retry_timer.start()
+        self._notify("Đang nối lại bài hát…")
+
+    def _refresh_stream(self):
+        if self._process.state() != QProcess.ProcessState.NotRunning:
+            self._recovery_failed()
+            return
+        self._run_worker("refresh", "--refresh", self._video_id)
+        if self._job == "refresh":
+            self._player.stop()
+            self._player.setSource(QUrl())
+
+    def _resume_if_ready(self):
+        if not self.reconnecting or self._retry_timer.isActive() or self._job == "refresh":
+            return
+        states = QMediaPlayer.MediaStatus
+        if self._player.mediaStatus() not in (states.LoadedMedia, states.BufferedMedia, states.BufferingMedia):
+            return
+        position = self._resume_at
+        duration = self._player.duration()
+        if position and (not self._player.isSeekable() or duration <= 0):
+            return
+        self._stream_timer.stop()
+        self._resume_at = None
+        self._remember_duration(duration)
+        if position:
+            self._player.setPosition(min(position, max(0, duration - 300)))
+        if self._title:
+            self._notify("")
+            self._player.play()
+
+    def _recovery_failed(self):
         self.stop()
-        self._notify("Không phát được luồng này. Thử bài khác hoặc mở YouTube.")
+        self._notify("Không nối lại được bài hát. Kiểm tra kết nối rồi yêu cầu phát lại.")

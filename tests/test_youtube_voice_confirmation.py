@@ -46,7 +46,7 @@ def test_confirmation_plays_one_result_without_a_second_search(
     audio._process = Mock()
     audio._process.state.return_value = QProcess.ProcessState.NotRunning
     audio._process.readAllStandardOutput.return_value = json.dumps(
-        {"title": title, "url": source}
+        {"title": title, "url": source, "video_id": "abcdefghijk"}
     ).encode()
     audio._player = Mock()
     monkeypatch.setattr(YouTubeAudio, "installed", property(lambda self: True))

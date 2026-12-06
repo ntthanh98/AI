@@ -6,9 +6,28 @@ import sys
 import unicodedata
 
 
+VIDEO_ID = re.compile(r"[A-Za-z0-9_-]{11}")
+
+
 def words(text):
     normalized = unicodedata.normalize("NFD", text.casefold().replace("đ", "d"))
     return set(re.findall(r"[a-z0-9]+", "".join(c for c in normalized if not unicodedata.combining(c))))
+
+
+def audio_stream(video):
+    streams = video.streams.filter(only_audio=True, mime_type="audio/mp4")
+    stream = streams.order_by("abr").desc().first()
+    if stream:
+        return {"video_id": video.video_id, "title": video.title, "url": stream.url}
+    return None
+
+
+def refresh(video_id):
+    from pytubefix import YouTube
+
+    if not VIDEO_ID.fullmatch(video_id):
+        return None
+    return audio_stream(YouTube("https://www.youtube.com/watch?v=" + video_id))
 
 
 def resolve(query):
@@ -23,16 +42,17 @@ def resolve(query):
         name, channel = video.title, video.author
         if not title <= words(name) or not artist <= words(name + " " + channel):
             continue
-        streams = video.streams.filter(only_audio=True, mime_type="audio/mp4")
-        stream = streams.order_by("abr").desc().first()
-        if stream:
-            return {"title": name, "url": stream.url}
+        result = audio_stream(video)
+        if result is not None:
+            return result
     return None
 
 
 if __name__ == "__main__":
     try:
-        print(json.dumps(resolve(sys.argv[1]), ensure_ascii=True))
+        args = sys.argv[1:]
+        result = refresh(args[1]) if len(args) == 2 and args[0] == "--refresh" else resolve(args[0])
+        print(json.dumps(result, ensure_ascii=True))
     except Exception:
         # Do not log signed URLs or enable alternate access or authentication flows.
         sys.exit(1)

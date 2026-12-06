@@ -134,6 +134,7 @@ Window {
         text: root.previewIndex >= 0 ? mochiFace.faces[root.previewIndex][1]
              : root.phase === "thinking" ? "Đang suy nghĩ…"
              : root.phase === "offline" ? "Mất kết nối"
+             : root.nativeAudio && root.nativeAudio.reconnecting ? root.nativeAudio.message
              : (root.nativeTrack || root.serverTrack) ? "Nhạc đang mở"
              : root.phase === "speaking" ? "Đang nói" : (mainModel ? mainModel.statusText : "")
         color: root.phase === "offline" ? "#ff9bcb" : root.cyan
