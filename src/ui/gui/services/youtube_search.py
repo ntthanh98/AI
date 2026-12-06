@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 _INVOCATION = re.compile(r"^(?:[êe]i\s+)?mochi\b[\s,!.?:-]*", re.IGNORECASE)
 _MUSIC_COMMAND = re.compile(
-    r"^(?:tìm(?:\s+kiếm)?|mở)\s+(?:giúp\s+(?:tôi|mình)\s+)?"
+    r"^(?:tìm(?:\s+kiếm)?|mở|phát)\s+(?:giúp\s+(?:tôi|mình)\s+)?"
     r"(?:bài(?:\s+hát)?|ca\s+khúc|nhạc)(?=\s|[,.:!?]|$)[\s,.:!?]*",
     re.IGNORECASE,
 )
@@ -25,5 +25,6 @@ def music_query(text: str) -> str | None:
     return words[command.end():].strip(' ,.!?:"“”')[:240]
 
 
-def search_url(query: str) -> str:
-    return "https://www.youtube.com/results?" + urlencode({"search_query": query})
+def search_url(query: str, *, compact: bool = False) -> str:
+    host = "m.youtube.com" if compact else "www.youtube.com"
+    return f"https://{host}/results?" + urlencode({"search_query": query})

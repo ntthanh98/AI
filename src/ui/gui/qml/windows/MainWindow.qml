@@ -195,11 +195,17 @@ Window {
             }
         }
 
-        NeonButton {
+        RowLayout {
             Layout.alignment: Qt.AlignHCenter
             visible: root.panelOpen
-            text: "Cập nhật"
-            onClicked: updatePanel.open()
+            NeonButton {
+                text: "YouTube"
+                onClicked: youtubePanel.open()
+            }
+            NeonButton {
+                text: "Cập nhật"
+                onClicked: updatePanel.open()
+            }
         }
 
         RowLayout {
@@ -234,6 +240,89 @@ Window {
                         root.previewIndex = -1
                 }
             }
+        }
+    }
+
+    Popup {
+        id: youtubePanel
+        anchors.centerIn: Overlay.overlay
+        width: root.width - 28
+        height: root.height - 28
+        padding: 9
+        modal: true
+        closePolicy: Popup.CloseOnEscape
+        property url searchUrl: "about:blank"
+
+        onOpened: externalBrowser.checked = mochiDesktop.youTubeInBrowser()
+        onClosed: searchUrl = "about:blank"
+
+        background: Rectangle {
+            color: "#10121e"
+            radius: 18
+            border.color: "#526080"
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 6
+            RowLayout {
+                Layout.fillWidth: true
+                Text {
+                    Layout.fillWidth: true
+                    text: "YouTube"
+                    font.pixelSize: 17
+                    font.bold: true
+                    color: root.cyan
+                }
+                NeonButton {
+                    text: "Đóng"
+                    onClicked: youtubePanel.close()
+                }
+            }
+            Switch {
+                id: externalBrowser
+                text: "Lệnh Mochi mở trình duyệt"
+                onToggled: mochiDesktop.setYouTubeInBrowser(checked)
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                TextField {
+                    id: youtubeQuery
+                    Layout.fillWidth: true
+                    placeholderText: "Tên bài hát hoặc ca sĩ"
+                    onAccepted: mochiDesktop.searchYouTube(text)
+                }
+                NeonButton {
+                    text: "Tìm"
+                    enabled: youtubeQuery.text.trim().length > 0
+                    onClicked: mochiDesktop.searchYouTube(youtubeQuery.text)
+                }
+            }
+            Loader {
+                id: youtubeLoader
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                active: youtubePanel.opened && youtubePanel.searchUrl.toString() !== "about:blank"
+                source: "../components/YouTubeWebView.qml"
+                onLoaded: item.pageUrl = Qt.binding(() => youtubePanel.searchUrl)
+            }
+            Text {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                visible: youtubeLoader.status === Loader.Error || !youtubeLoader.active
+                text: youtubeLoader.status === Loader.Error
+                    ? "Không mở được trình phát trong Mochi. Bạn có thể bật mở bằng trình duyệt."
+                    : "Tìm một bài hát, rồi chọn video để phát tại đây."
+                color: "#a9dce5"
+                wrapMode: Text.Wrap
+            }
+        }
+    }
+
+    Connections {
+        target: mochiDesktop
+        function onShowYouTube(url) {
+            youtubePanel.searchUrl = url
+            youtubePanel.open()
         }
     }
 

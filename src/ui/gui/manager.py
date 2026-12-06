@@ -4,7 +4,7 @@ import sys
 from time import monotonic
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QUrl, Slot
+from PySide6.QtCore import QObject, QSettings, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from src.core.event_bus import EventBus, Events
@@ -28,6 +28,8 @@ class GuiViewManager(QObject):
     设备激活在容器启动前由 GuiActivation 独立窗口完成，主界面不再挂激活 Model/API。
     """
 
+    showYouTube = Signal(QUrl)
+
     def __init__(
         self,
         event_bus: EventBus,
@@ -37,6 +39,7 @@ class GuiViewManager(QObject):
     ):
         super().__init__()
         self._event_bus = event_bus
+        self._mochi_settings = QSettings("Mochi", "Mochi Windows")
         self._running = False
         self._last_voice_search: tuple[str, float] | None = None
 
@@ -72,6 +75,7 @@ class GuiViewManager(QObject):
         self._host.inject_context(
             {
                 "eventBridge": self._bridge,
+                "mochiDesktop": self,
                 "mainModel": self._main_model,
                 "settingsModel": self._settings.ensure_model(),
                 "emotionService": self._emotion_service,
@@ -141,12 +145,29 @@ class GuiViewManager(QObject):
             if previous and previous[0] == query.casefold() and now - previous[1] < 2:
                 return True
             self._last_voice_search = (query.casefold(), now)
-        opened = QDesktopServices.openUrl(QUrl(search_url(query)))
-        self.set_chat_text(
-            f"Đã mở tìm kiếm YouTube: {query}" if opened
-            else "Không mở được trình duyệt mặc định."
-        )
+        if self.youTubeInBrowser():
+            opened = QDesktopServices.openUrl(QUrl(search_url(query)))
+            self.set_chat_text(
+                f"Đã mở tìm kiếm YouTube: {query}" if opened
+                else "Không mở được trình duyệt mặc định."
+            )
+        else:
+            self.showYouTube.emit(QUrl(search_url(query, compact=True)))
         return True
+
+    @Slot(result=bool)
+    def youTubeInBrowser(self) -> bool:
+        return self._mochi_settings.value("youtube/useExternalBrowser", False, type=bool)
+
+    @Slot(bool)
+    def setYouTubeInBrowser(self, enabled: bool) -> None:
+        self._mochi_settings.setValue("youtube/useExternalBrowser", enabled)
+
+    @Slot(str)
+    def searchYouTube(self, query: str) -> None:
+        query = query.strip()[:240]
+        if query:
+            self.showYouTube.emit(QUrl(search_url(query, compact=True)))
 
     def set_chat_text(self, text: str) -> None:
         self._main_model.set_chat_text(text)

@@ -138,6 +138,13 @@ def _run_gui_loop(run_startup, install_signal, sigint_handler) -> int:
             exc,
         )
         return 1
+    if QApplication.instance() is None:
+        try:
+            from PySide6.QtWebEngineQuick import QtWebEngineQuick
+        except ImportError:
+            logger.info("Qt WebEngine unavailable. Embedded YouTube will be disabled.")
+        else:
+            QtWebEngineQuick.initialize()
     qt_app = QApplication.instance() or QApplication([sys.argv[0]])
     qt_app.setQuitOnLastWindowClosed(False)
     loop = qasync.QEventLoop(qt_app)
