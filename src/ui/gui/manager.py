@@ -4,7 +4,7 @@ import sys
 from time import monotonic
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, QSettings, QUrl, Signal, Slot
+from PySide6.QtCore import QObject, Property, QSettings, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices
 
 from src.core.event_bus import EventBus, Events
@@ -14,7 +14,8 @@ from src.ui.gui.i18n_bridge import I18nBridge
 from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
-from src.ui.gui.services.youtube_search import music_query, search_url
+from src.ui.gui.services.youtube_player import YouTubePlayer
+from src.ui.gui.services.youtube_search import music_command, search_url
 from src.ui.gui.settings_controller import SettingsController
 from src.ui.shared.bridge import EventBridge
 from src.utils.config_manager import ConfigManager
@@ -28,7 +29,7 @@ class GuiViewManager(QObject):
     设备激活在容器启动前由 GuiActivation 独立窗口完成，主界面不再挂激活 Model/API。
     """
 
-    showYouTube = Signal(QUrl)
+    showYouTube = Signal()
 
     def __init__(
         self,
@@ -40,6 +41,7 @@ class GuiViewManager(QObject):
         super().__init__()
         self._event_bus = event_bus
         self._mochi_settings = QSettings("Mochi", "Mochi Windows")
+        self._youtube = YouTubePlayer(self._mochi_settings, self)
         self._running = False
         self._last_voice_search: tuple[str, float] | None = None
 
@@ -92,6 +94,7 @@ class GuiViewManager(QObject):
     async def close(self):
         logger.info("GuiViewManager: 正在关闭...")
         self._running = False
+        self._youtube.reset()
         self._event_bus.off(Events.UI_TOGGLE_WINDOW, self._on_toggle_window)
         if self._tray_service:
             self._tray_service.hide()
@@ -133,18 +136,25 @@ class GuiViewManager(QObject):
     def try_youtube_search(self, text: str, *, from_voice: bool = False) -> bool:
         if not self._running or not isinstance(text, str):
             return False
-        query = music_query(text)
-        if query is None:
+        command = music_command(text)
+        if command is None:
             return False
+        action, query = command
+        if action == "confirm":
+            if not self._youtube.pending:
+                return False
+            self._youtube.confirm()
+            return True
         if not query:
             self.set_chat_text("Bạn muốn tìm bài hát nào? Ví dụ: Tìm bài Nơi này có anh.")
             return True
         if from_voice:
             now = monotonic()
             previous = self._last_voice_search
-            if previous and previous[0] == query.casefold() and now - previous[1] < 2:
+            fingerprint = action + ":" + query.casefold()
+            if previous and previous[0] == fingerprint and now - previous[1] < 2:
                 return True
-            self._last_voice_search = (query.casefold(), now)
+            self._last_voice_search = (fingerprint, now)
         if self.youTubeInBrowser():
             opened = QDesktopServices.openUrl(QUrl(search_url(query)))
             self.set_chat_text(
@@ -152,7 +162,8 @@ class GuiViewManager(QObject):
                 else "Không mở được trình duyệt mặc định."
             )
         else:
-            self.showYouTube.emit(QUrl(search_url(query, compact=True)))
+            self._youtube.search(query, action == "play")
+            self.showYouTube.emit()
         return True
 
     @Slot(result=bool)
@@ -163,11 +174,9 @@ class GuiViewManager(QObject):
     def setYouTubeInBrowser(self, enabled: bool) -> None:
         self._mochi_settings.setValue("youtube/useExternalBrowser", enabled)
 
-    @Slot(str)
-    def searchYouTube(self, query: str) -> None:
-        query = query.strip()[:240]
-        if query:
-            self.showYouTube.emit(QUrl(search_url(query, compact=True)))
+    @Property(QObject, constant=True)
+    def youtubePlayer(self):
+        return self._youtube
 
     def set_chat_text(self, text: str) -> None:
         self._main_model.set_chat_text(text)
