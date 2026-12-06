@@ -19,6 +19,7 @@ Window {
 
     readonly property string phase: mainModel ? mainModel.facePhase : "idle"
     readonly property bool autoMode: mainModel ? mainModel.autoMode : false
+    readonly property var updates: mainModel ? mainModel.updates : null
     property int previewIndex: -1
     property bool panelOpen: false
     onPhaseChanged: previewIndex = -1
@@ -85,7 +86,7 @@ Window {
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Mochi · v2.3"
+            text: root.updates ? "Mochi · " + root.updates.version : "Mochi"
             color: "#98abb9"
             font.pixelSize: 11
         }
@@ -181,6 +182,13 @@ Window {
             }
         }
 
+        NeonButton {
+            Layout.alignment: Qt.AlignHCenter
+            visible: root.panelOpen
+            text: "Cập nhật"
+            onClicked: updatePanel.open()
+        }
+
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             NeonButton {
@@ -211,6 +219,58 @@ Window {
                     root.panelOpen = !root.panelOpen
                     if (!root.panelOpen)
                         root.previewIndex = -1
+                }
+            }
+        }
+    }
+
+    Popup {
+        id: updatePanel
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 48, 335)
+        padding: 18
+        modal: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            radius: 18
+            color: "#131625"
+            border.color: "#526080"
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 11
+
+            Text {
+                text: "Cập nhật Mochi"
+                color: root.cyan
+                font.pixelSize: 18
+                font.bold: true
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.updates ? "Đang chạy  " + root.updates.version
+                    + "\nBản trên GitHub  " + root.updates.latest
+                    + "\nLần kiểm tra  " + root.updates.checkedAt : ""
+                color: "#e0e4f4"
+                lineHeight: 1.25
+                wrapMode: Text.Wrap
+            }
+            Text {
+                Layout.fillWidth: true
+                text: root.updates ? root.updates.status : ""
+                color: "#a9dce5"
+                wrapMode: Text.Wrap
+            }
+            RowLayout {
+                NeonButton {
+                    text: root.updates && root.updates.busy ? "Đang kiểm tra…" : "Kiểm tra ngay"
+                    enabled: root.updates && !root.updates.busy
+                    onClicked: root.updates.check()
+                }
+                NeonButton {
+                    text: "Đóng"
+                    onClicked: updatePanel.close()
                 }
             }
         }

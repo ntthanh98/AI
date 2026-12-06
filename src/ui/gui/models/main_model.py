@@ -1,11 +1,14 @@
 """主窗口 ViewModel."""
 
-from PySide6.QtCore import Property, QTimer, Qt, Signal, Slot
+from pathlib import Path
+
+from PySide6.QtCore import QObject, Property, QTimer, Qt, Signal, Slot
 
 from src.audio_codecs.mochi_meter import playback_level
 
 from src.i18n import off_locale_changed, on_locale_changed, t
 from src.ui.gui.models.base_model import BaseModel
+from src.ui.gui.services.update_status import UpdateStatus
 
 
 class MainModel(BaseModel):
@@ -27,6 +30,7 @@ class MainModel(BaseModel):
     def __init__(self, parent=None):
         super().__init__(parent)
         self._closed = False
+        self._updates = UpdateStatus(Path(__file__).resolve().parents[4], self)
         self._phase = "idle"
         self._emotion = "neutral"
         self._mouth = 0.0
@@ -79,9 +83,14 @@ class MainModel(BaseModel):
     def close(self) -> None:
         if not self._closed:
             self._closed = True
+            self._updates.close()
             self._meter.stop()
             self._waiting.stop()
             off_locale_changed(self._on_locale_changed)
+
+    @Property(QObject, constant=True)
+    def updates(self):
+        return self._updates
 
     @Property(str, notify=faceChanged)
     def facePhase(self) -> str:
@@ -97,9 +106,12 @@ class MainModel(BaseModel):
 
     def _sample_mouth(self) -> None:
         target = playback_level() if self._phase == "speaking" else 0.0
-        level = self._mouth * 0.35 + target * 0.65
-        self._mouth = level if level > 0.01 else 0.0
-        self.mouthChanged.emit()
+        response = 0.63 if target > self._mouth else 0.30
+        level = self._mouth + (target - self._mouth) * response
+        level = level if level > 0.012 else 0.0
+        if level != self._mouth:
+            self._mouth = level
+            self.mouthChanged.emit()
 
     def set_face_phase(self, phase: str) -> None:
         self._waiting.stop()

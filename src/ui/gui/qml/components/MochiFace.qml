@@ -34,6 +34,12 @@ Item {
     readonly property bool openMouth: talking || expression === "speaking"
                                      || expression === "surprised" || expression === "laughing"
     readonly property color accent: "#cafff4"
+    readonly property real lapsPerSecond: phase === "thinking" ? 0.45
+        : phase === "listening" ? 0.33 : phase === "speaking" ? 0.30
+        : phase === "offline" ? 0.10 : 0.17
+    readonly property color frameLight: phase === "thinking" ? "#b88cff"
+        : phase === "listening" ? "#6affdb"
+        : phase === "offline" ? "#ff91a9" : "#98faff"
 
     onPhaseChanged: {
         sleepy = false
@@ -83,12 +89,9 @@ Item {
         PathQuad { controlX: root.inset; controlY: root.inset; x: root.inset + root.corner; y: controlY }
     }
 
-    NumberAnimation on sweep {
-        from: 0
-        to: 1
-        duration: 4400
-        loops: Animation.Infinite
+    FrameAnimation {
         running: root.visible
+        onTriggered: root.sweep = (root.sweep + Math.min(frameTime, 0.05) * root.lapsPerSecond) % 1
     }
 
     Repeater {
@@ -107,16 +110,16 @@ Item {
 
             x: position.x
             y: position.y
-            opacity: intensity
+            opacity: intensity * (root.talking ? 0.73 + root.mouthLevel * 0.27 : 1)
             Rectangle {
                 width: 14; height: width; radius: width / 2
                 anchors.centerIn: parent
-                color: "#2548eaff"
+                color: Qt.alpha(root.frameLight, 0.15)
             }
             Rectangle {
                 width: 4; height: width; radius: width / 2
                 anchors.centerIn: parent
-                color: "#98faff"
+                color: root.frameLight
             }
         }
     }
@@ -174,11 +177,16 @@ Item {
                     : root.expression === "shy" ? width * 0.72
                     : root.expression === "listening" ? width * 1.16 : width
                 x: face.width * (index ? 0.77 : 0.23) - width / 2
-                y: face.height * 0.30 - height / 2
+                    + (root.expression === "thinking" ? face.width * 0.055 : 0)
+                y: face.height * (root.expression === "thinking" && index === 0 ? 0.265 : 0.30) - height / 2
                 rotation: root.expression === "sad" ? (index ? 13 : -13)
                         : root.expression === "confused" ? (index ? -14 : 7) : 0
 
-                Behavior on height { NumberAnimation { duration: 105 } }
+                Behavior on height {
+                    NumberAnimation { duration: root.blink ? 88 : 170; easing.type: Easing.OutCubic }
+                }
+                Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                Behavior on y { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
                 Behavior on width { NumberAnimation { duration: 140 } }
                 Behavior on rotation { NumberAnimation { duration: 140 } }
 
@@ -221,7 +229,7 @@ Item {
             anchors.horizontalCenterOffset: root.expression === "thinking" || root.expression === "confused" ? face.width * 0.09 : 0
             y: face.height * 0.76 - height / 2
             visible: root.openMouth || (!root.smile && root.expression !== "sad")
-            Behavior on height { NumberAnimation { duration: 45 } }
+            Behavior on height { NumberAnimation { duration: 58; easing.type: Easing.OutQuad } }
             Behavior on width { NumberAnimation { duration: 120 } }
 
             Rectangle {
@@ -258,9 +266,11 @@ Item {
     }
 
     Timer {
-        interval: 3800
-        running: root.visible && root.phase !== "offline"
-        repeat: true
+        id: blinkClock
+        interval: 3600
+        property bool enabled: root.visible && root.phase !== "offline" && !root.previewFace && !root.sleepy
+        onEnabledChanged: enabled ? restart() : stop()
+        Component.onCompleted: if (enabled) restart()
         onTriggered: {
             root.blink = true
             reopen.restart()
@@ -269,6 +279,11 @@ Item {
     Timer {
         id: reopen
         interval: 125
-        onTriggered: root.blink = false
+        onTriggered: {
+            root.blink = false
+            blinkClock.interval = 2700 + Math.round(Math.random() * 2300)
+            if (blinkClock.enabled)
+                blinkClock.restart()
+        }
     }
 }
