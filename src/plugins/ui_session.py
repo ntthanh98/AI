@@ -1,5 +1,6 @@
 """Translate UI gestures into conversation commands; retain presentation state only."""
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING
 
 from src.constants.constants import AbortReason, DeviceState, ListeningMode
@@ -13,11 +14,17 @@ if TYPE_CHECKING:
 
 class SessionActions:
     def __init__(
-        self, ctx: "PluginContext", cmd: "PluginCommands", presenter: "UiPresenter"
+        self,
+        ctx: "PluginContext",
+        cmd: "PluginCommands",
+        presenter: "UiPresenter",
+        *,
+        local_text_handler: Callable[[str], bool] | None = None,
     ):
         self._ctx = ctx
         self._cmd = cmd
         self._ui = presenter
+        self._local_text_handler = local_text_handler
         self._manual_recording = False
         self._auto_mode = False
         self._auto_session_active = False
@@ -111,6 +118,8 @@ class SessionActions:
             text = data.get("text", "")
         else:
             text = getattr(data, "text", "")
+        if self._local_text_handler and self._local_text_handler(text):
+            return
         await self.send_text(text)
 
     async def send_text(self, text: str) -> None:

@@ -147,7 +147,7 @@ Window {
             Layout.fillWidth: true
             Layout.preferredHeight: 36
             visible: root.panelOpen
-            placeholderText: "Nhập câu hỏi rồi bấm Enter"
+            placeholderText: "Nhập câu hỏi hoặc “Tìm bài…”"
             color: "#edfaff"
             placeholderTextColor: "#a1aec0"
             background: Rectangle {

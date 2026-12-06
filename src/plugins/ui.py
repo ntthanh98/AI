@@ -53,7 +53,10 @@ class UIPlugin(Plugin):
             runtime_tool_names=self._runtime_tool_names,
         )
         self._presenter.bind(self.viewport)
-        self._session = SessionActions(self._ctx, self._cmd, self._presenter)
+        self._session = SessionActions(
+            self._ctx, self._cmd, self._presenter,
+            local_text_handler=getattr(self.viewport, "try_youtube_search", None),
+        )
 
     async def start(self) -> None:
         from src.core.event_bus import Events
@@ -131,6 +134,10 @@ class UIPlugin(Plugin):
 
     async def on_incoming_json(self, message) -> None:
         self._presenter.show_protocol_message(message)
+        if isinstance(message, dict) and message.get("type") == "stt":
+            search = getattr(self.viewport, "try_youtube_search", None)
+            if search is not None:
+                search(message.get("text", ""), from_voice=True)
 
     async def on_device_state_changed(self, state) -> None:
         if self.is_first:

@@ -1,9 +1,11 @@
 """GUI ViewManager：组合 QmlAppHost / 主界面 / 设置控制器，实现 ViewPort."""
 
 import sys
+from time import monotonic
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, Slot
+from PySide6.QtCore import QObject, QUrl, Slot
+from PySide6.QtGui import QDesktopServices
 
 from src.core.event_bus import EventBus, Events
 from src.core.task_manager import TaskManager
@@ -12,6 +14,7 @@ from src.ui.gui.i18n_bridge import I18nBridge
 from src.ui.gui.models import MainModel
 from src.ui.gui.qml_host import QmlAppHost
 from src.ui.gui.services import EmotionService, TrayService
+from src.ui.gui.services.youtube_search import music_query, search_url
 from src.ui.gui.settings_controller import SettingsController
 from src.ui.shared.bridge import EventBridge
 from src.utils.config_manager import ConfigManager
@@ -35,6 +38,7 @@ class GuiViewManager(QObject):
         super().__init__()
         self._event_bus = event_bus
         self._running = False
+        self._last_voice_search: tuple[str, float] | None = None
 
         self._owns_tasks = task_manager is None
         if task_manager is not None:
@@ -121,6 +125,28 @@ class GuiViewManager(QObject):
     @property
     def is_running(self) -> bool:
         return self._running
+
+    def try_youtube_search(self, text: str, *, from_voice: bool = False) -> bool:
+        if not self._running or not isinstance(text, str):
+            return False
+        query = music_query(text)
+        if query is None:
+            return False
+        if not query:
+            self.set_chat_text("Bạn muốn tìm bài hát nào? Ví dụ: Tìm bài Nơi này có anh.")
+            return True
+        if from_voice:
+            now = monotonic()
+            previous = self._last_voice_search
+            if previous and previous[0] == query.casefold() and now - previous[1] < 2:
+                return True
+            self._last_voice_search = (query.casefold(), now)
+        opened = QDesktopServices.openUrl(QUrl(search_url(query)))
+        self.set_chat_text(
+            f"Đã mở tìm kiếm YouTube: {query}" if opened
+            else "Không mở được trình duyệt mặc định."
+        )
+        return True
 
     def set_chat_text(self, text: str) -> None:
         self._main_model.set_chat_text(text)
