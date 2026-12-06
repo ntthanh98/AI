@@ -4,7 +4,7 @@ import re
 import unicodedata
 from urllib.parse import urlencode
 
-_INVOCATION = re.compile(r"^(?:[êe]i\s+)?mochi\b[\s,!.?:-]*", re.IGNORECASE)
+_INVOCATION = re.compile(r"^(?:[êe]i\s+)?(?:mochi|đào|dao)\b(?:[\s,]+(?:ơi|oi)\b)?[\s,!.?:-]*", re.IGNORECASE)
 _MUSIC_COMMAND = re.compile(
     r"^(?:tìm(?:\s+kiếm)?|mở|phát)\s+(?:giúp\s+(?:tôi|mình)\s+)?"
     r"(?:bài(?:\s+hát)?|ca\s+khúc|nhạc)(?=\s|[,.:!?]|$)[\s,.:!?]*",

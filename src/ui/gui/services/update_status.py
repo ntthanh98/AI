@@ -8,7 +8,7 @@ from urllib.parse import urlsplit
 
 from PySide6.QtCore import QDateTime, QObject, Property, QProcess, QProcessEnvironment, QTimer, Signal, Slot
 
-VERSION = "v2.7.1"
+VERSION = "v2.7.2"
 RELEASE_BRANCH = "refs/heads/mochi-release"
 RELEASE_TAG_PREFIX = "refs/tags/mochi-v"
 
@@ -150,7 +150,7 @@ class UpdateStatus(QObject):
         output = bytes(self._process.readAllStandardOutput()).decode("utf-8", errors="replace")
         if code != 0:
             message = {
-                "fetch": "Không tải được bản cập nhật. Mochi vẫn đang chạy bản hiện tại.",
+                "fetch": "Không tải được bản cập nhật. Đào vẫn đang chạy bản hiện tại.",
                 "verify": "Bản phát hành không nối tiếp bản đang chạy.",
             }.get(self._step, "Không kiểm tra được nguồn cập nhật")
             self._complete(message)
@@ -161,7 +161,7 @@ class UpdateStatus(QObject):
             self._run("verify", ["merge-base", "--is-ancestor", self._installed, self._target])
         elif self._step == "verify":
             self._stage = "ready"
-            self._status = "Đã tải xong. Đang chuẩn bị mở lại Mochi…"
+            self._status = "Đã tải xong. Đang chuẩn bị mở lại Đào…"
             self.changed.emit()
             if not self._reveal.isActive():
                 self._restart_if_ready()
@@ -178,7 +178,7 @@ class UpdateStatus(QObject):
                     self._target = commit
                     if self._conversation_active:
                         self._stage = "waiting"
-                        self._status = "Có bản mới. Mochi sẽ cập nhật sau lượt trò chuyện."
+                        self._status = "Có bản mới. Đào sẽ cập nhật sau lượt trò chuyện."
                         self.changed.emit()
                     else:
                         self._download()
@@ -203,7 +203,7 @@ class UpdateStatus(QObject):
             str(self._client),
         )
         if not ok:
-            self._complete("Không mở được trình cập nhật. Mochi vẫn chạy bản hiện tại.")
+            self._complete("Không mở được trình cập nhật. Đào vẫn chạy bản hiện tại.")
             return
         self._stage = "restart"
         self.changed.emit()

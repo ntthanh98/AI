@@ -12,7 +12,7 @@ Window {
     height: Math.round(width * 16 / 9)
     minimumWidth: 300
     minimumHeight: 530
-    title: "Mochi • XiaoZhi"
+    title: "Đào • XiaoZhi"
     color: "black"
     flags: Qt.Window | Qt.FramelessWindowHint
     visible: false
@@ -99,7 +99,7 @@ Window {
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: root.updates ? "Mochi · " + root.updates.version : "Mochi"
+            text: root.updates ? "Đào · " + root.updates.version : "Đào"
             color: "#98abb9"
             font.pixelSize: 11
         }
@@ -116,7 +116,7 @@ Window {
             NeonButton {
                 width: 30; height: 28
                 text: "×"
-                Accessible.name: "Đóng Mochi"
+                Accessible.name: "Đóng Đào"
                 onClicked: eventBridge.onQuitRequest()
             }
         }
@@ -280,7 +280,7 @@ Window {
             }
             Switch {
                 id: externalBrowser
-                text: "Lệnh Mochi mở trình duyệt"
+                text: "Lệnh Đào mở trình duyệt"
                 onToggled: mochiDesktop.setYouTubeInBrowser(checked)
             }
             RowLayout {
@@ -310,7 +310,7 @@ Window {
                 Layout.fillHeight: true
                 visible: youtubeLoader.status === Loader.Error || !youtubeLoader.active
                 text: youtubeLoader.status === Loader.Error
-                    ? "Không mở được trình phát trong Mochi. Bạn có thể bật mở bằng trình duyệt."
+                    ? "Không mở được trình phát trong Đào. Bạn có thể bật mở bằng trình duyệt."
                     : "Tìm một bài hát, rồi chọn video để phát tại đây."
                 color: "#a9dce5"
                 wrapMode: Text.Wrap
@@ -344,7 +344,7 @@ Window {
             spacing: 11
 
             Text {
-                text: "Cập nhật Mochi"
+                text: "Cập nhật Đào"
                 color: root.cyan
                 font.pixelSize: 18
                 font.bold: true
@@ -490,8 +490,8 @@ Window {
             wrapMode: Text.Wrap
             color: "#c8ffed"
             text: !root.updates ? "" : root.updates.result === "success"
-                ? "Đã cập nhật Mochi " + root.updates.version
-                : "Không áp dụng được cập nhật. Mochi đã mở lại."
+                ? "Đã cập nhật Đào " + root.updates.version
+                : "Không áp dụng được cập nhật. Đào đã mở lại."
         }
         Timer {
             interval: 4500
