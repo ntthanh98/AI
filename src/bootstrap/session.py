@@ -59,6 +59,7 @@ class ConversationSession:
         self._notification_generation = 0
         self._notification_lock = asyncio.Lock()
         self._tts_message_lock = asyncio.Lock()
+        self._local_voice_turn = False
 
     def is_speaking(self) -> bool:
         return self._tts_active or self.state.is_speaking()
@@ -153,6 +154,8 @@ class ConversationSession:
     async def _dispatch_message(self, json_data: dict) -> None:
         try:
             msg_type = json_data.get("type")
+            if self._local_voice_turn and msg_type in ("tts", "stt"):
+                return
             logger.info(f"收到JSON消息: type={msg_type}")
 
             if msg_type == "tts":
@@ -439,12 +442,44 @@ class ConversationSession:
                 return False
             if not sent:
                 return await self._fail_listening(generation)
+            if self._local_voice_turn:
+                self._local_voice_turn = False
+                self.protocol.suppress_remote_reply(False)
             self.state.set_aborted(False)
             await self.state.set_device_state(DeviceState.LISTENING)
             return generation == self.audio_generation
         finally:
             if self._listen_start_generation == generation:
                 self._listen_start_generation = None
+
+    async def finish_local_voice_command(self) -> None:
+        """End the XiaoZhi turn once the local player accepts its transcript."""
+        if self._local_voice_turn:
+            return
+        # STT already reached the server. Close downlink before awaiting the
+        # abort so a concurrent TTS start cannot reopen the audio queue.
+        self._local_voice_turn = True
+        self.protocol.suppress_remote_reply(True)
+        self._reset_tts()
+        generation = self.audio_generation
+        self.state.set_keep_listening(False)
+        self.state.set_aborted(True)
+        try:
+            if self.audio:
+                await self.audio.clear_audio_queue()
+            if generation != self.audio_generation:
+                return
+            if self.protocol.is_audio_channel_opened():
+                try:
+                    await self.protocol.send_stop_listening()
+                finally:
+                    if generation == self.audio_generation:
+                        await self.protocol.send_abort_speaking(
+                            AbortReason.USER_INTERRUPTION
+                        )
+        finally:
+            if generation == self.audio_generation:
+                await self.state.set_device_state(DeviceState.IDLE)
 
     async def stop_listening(self) -> None:
         was_speaking = self.is_speaking()

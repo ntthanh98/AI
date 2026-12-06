@@ -70,6 +70,9 @@ class PluginCommandsAdapter:
     async def stop_listening(self) -> None:
         await self._container.session.stop_listening()
 
+    async def finish_local_voice_command(self) -> None:
+        await self._container.session.finish_local_voice_command()
+
     async def abort_speaking(self, reason: Any = None) -> None:
         await self._container.session.abort_speaking(reason)
 

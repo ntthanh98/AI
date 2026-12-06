@@ -59,6 +59,7 @@ class ProtocolManager:
         self._audio_consumer_task: Optional[asyncio.Task] = None
         self._audio_consumer_running = False
         self._accepting_incoming_audio = True
+        self._remote_reply_suppressed = False
 
     @property
     def protocol(self) -> Optional["Protocol"]:
@@ -178,6 +179,11 @@ class ProtocolManager:
         self._accepting_incoming_audio = False
         self._drain_audio_queue()
 
+    def suppress_remote_reply(self, enabled: bool) -> None:
+        self._remote_reply_suppressed = enabled
+        if enabled:
+            self.discard_incoming_audio()
+
     async def wait_for_incoming_audio(self) -> None:
         """Wait for already received Opus frames to reach the playback FIFO."""
         await self._audio_queue.join()
@@ -222,8 +228,11 @@ class ProtocolManager:
     def _on_incoming_json(self, json_data: dict) -> None:
         # Open the gate synchronously: binary may arrive before the async
         # session handler has had a chance to process this start message.
-        if json_data.get("type") == "tts" and json_data.get("state") == "start":
-            self._accepting_incoming_audio = True
+        if json_data.get("type") == "tts":
+            if self._remote_reply_suppressed:
+                return
+            if json_data.get("state") == "start":
+                self._accepting_incoming_audio = True
         self._spawn(
             self._event_bus.emit(Events.INCOMING_JSON, json_data),
             name="protocol:incoming_json",
