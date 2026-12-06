@@ -8,6 +8,19 @@ MainWindow {
     id: mainWindow
     visible: false
     property string requestedSettingsTab: ""
+    settingsOpen: settingsLoader.item !== null && settingsLoader.item.visible
+
+    onSettingsToggleRequested: {
+        if (settingsOpen)
+            settingsCloseRequested()
+        else
+            settingsTabRequested("")
+    }
+
+    onSettingsCloseRequested: {
+        if (settingsOpen)
+            settingsLoader.item.close()
+    }
 
     onSettingsTabRequested: function(section) {
         requestedSettingsTab = section

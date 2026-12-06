@@ -27,6 +27,9 @@ Window {
     readonly property var updates: mainModel ? mainModel.updates : null
     readonly property var reminders: mochiDesktop ? mochiDesktop.reminders : null
     signal settingsTabRequested(string section)
+    signal settingsToggleRequested()
+    signal settingsCloseRequested()
+    property bool settingsOpen: false
     readonly property bool updateScreen: updates !== null && ["download", "ready", "restart"].includes(updates.stage)
     property bool showUpdateResult: updates !== null && updates.result !== ""
     property bool presentedDownload: false
@@ -43,15 +46,17 @@ Window {
         if (updateScreen) {
             presentedDownload = true
             setMiniMode(false)
-            updatePanel.close()
+            settingsCloseRequested()
+            if (visibility === Window.Minimized)
+                showNormal()
+            else if (!visible)
+                show()
+            raise()
         } else if (presentedDownload) {
             presentedDownload = false
-            updatePanel.open()
+            settingsTabRequested("updates")
         }
     }
-    property int previewIndex: -1
-    property bool panelOpen: false
-    onPhaseChanged: previewIndex = -1
     readonly property color cyan: "#65f6ff"
     readonly property color ink: "#10121e"
 
@@ -66,8 +71,6 @@ Window {
         if (enabled) {
             fullGeometry = Qt.rect(x, y, width, height)
             const corner = mochiDesktop.miniWindowPosition(miniWidth, miniHeight)
-            panelOpen = false
-            previewIndex = -1
             miniMode = true
             width = miniWidth
             height = miniHeight
@@ -131,7 +134,6 @@ Window {
     MochiFace {
         id: mochiFace
         anchors.fill: parent
-        previewFace: root.previewIndex < 0 ? "" : faces[root.previewIndex][0]
         phase: root.phase
         emotion: mainModel ? mainModel.faceEmotion : "neutral"
         singing: root.musicVisuals && root.phase === "idle"
@@ -190,8 +192,7 @@ Window {
         anchors.topMargin: parent.height * 0.15
         anchors.horizontalCenter: parent.horizontalCenter
         visible: !root.miniMode
-        text: root.previewIndex >= 0 ? mochiFace.faces[root.previewIndex][1]
-             : root.phase === "thinking" ? "Đang suy nghĩ…"
+        text: root.phase === "thinking" ? "Đang suy nghĩ…"
              : root.phase === "offline" ? "Mất kết nối"
              : root.nativeAudio && root.nativeAudio.reconnecting ? root.nativeAudio.message
              : (root.nativeTrack || root.serverTrack) ? "Nhạc đang mở"
@@ -208,7 +209,7 @@ Window {
         width: root.miniMode ? 133 : root.width * 0.76
         height: root.miniMode ? 18 : 36
         y: root.miniMode ? 166 : Math.round(root.height * 0.66 - height / 2)
-        visible: root.musicVisuals && !root.panelOpen && !root.updateScreen
+        visible: root.musicVisuals && !root.updateScreen
 
         readonly property var samples: root.nativeAudio ? root.nativeAudio.waveform : []
 
@@ -266,53 +267,6 @@ Window {
             font.pixelSize: 14
         }
 
-        TextField {
-            id: chat
-            Layout.fillWidth: true
-            Layout.preferredHeight: 36
-            visible: root.panelOpen
-            placeholderText: "Nhập câu hỏi hoặc “Tìm bài…”"
-            color: "#edfaff"
-            placeholderTextColor: "#a1aec0"
-            background: Rectangle {
-                color: root.ink
-                radius: 12
-                border.color: chat.activeFocus ? root.cyan : "#40445d"
-            }
-            onAccepted: {
-                const message = text.trim()
-                if (message.length) {
-                    eventBridge.onSendText(message)
-                    clear()
-                }
-            }
-        }
-
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            visible: root.panelOpen
-            NeonButton {
-                text: root.previewIndex < 0 ? "Xem mặt" : (root.previewIndex + 1) + "/12 · Tiếp"
-                onClicked: root.previewIndex = root.previewIndex + 1 < mochiFace.faces.length
-                           ? root.previewIndex + 1 : -1
-            }
-            NeonButton {
-                text: mainModel ? mainModel.modeText : ""
-                onClicked: eventBridge.onAutoToggle()
-            }
-            NeonButton {
-                text: "Cài đặt"
-                onClicked: root.settingsTabRequested("")
-            }
-        }
-
-        NeonButton {
-            Layout.alignment: Qt.AlignHCenter
-            visible: root.panelOpen
-            text: "Cập nhật"
-            onClicked: updatePanel.open()
-        }
-
         RowLayout {
             Layout.alignment: Qt.AlignHCenter
             NeonButton {
@@ -339,13 +293,13 @@ Window {
             NeonButton {
                 Layout.preferredWidth: 38
                 Layout.preferredHeight: 40
-                text: root.panelOpen ? "⌄" : "⋯"
-                Accessible.name: "Điều khiển khác"
-                onClicked: {
-                    root.panelOpen = !root.panelOpen
-                    if (!root.panelOpen)
-                        root.previewIndex = -1
-                }
+                objectName: "settingsGear"
+                text: "⚙︎"
+                font.pixelSize: 21
+                inkColor: root.settingsOpen ? "#23444d" : root.ink
+                enabled: !root.updateScreen
+                Accessible.name: root.settingsOpen ? "Đóng Cài đặt" : "Mở Cài đặt"
+                onClicked: root.settingsToggleRequested()
             }
         }
     }
@@ -470,58 +424,6 @@ Window {
         function onShowYouTube() {
             if (!root.updateScreen)
                 root.settingsTabRequested("youtube")
-        }
-    }
-
-    Popup {
-        id: updatePanel
-        anchors.centerIn: Overlay.overlay
-        width: Math.min(root.width - 48, 335)
-        padding: 18
-        modal: true
-        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-
-        background: Rectangle {
-            radius: 18
-            color: "#131625"
-            border.color: "#526080"
-        }
-
-        contentItem: ColumnLayout {
-            spacing: 11
-
-            Text {
-                text: "Cập nhật Đào"
-                color: root.cyan
-                font.pixelSize: 18
-                font.bold: true
-            }
-            Text {
-                Layout.fillWidth: true
-                text: root.updates ? "Đang chạy  " + root.updates.version
-                    + "\nBản trên GitHub  " + root.updates.latest
-                    + "\nLần kiểm tra  " + root.updates.checkedAt : ""
-                color: "#e0e4f4"
-                lineHeight: 1.25
-                wrapMode: Text.Wrap
-            }
-            Text {
-                Layout.fillWidth: true
-                text: root.updates ? root.updates.status : ""
-                color: "#a9dce5"
-                wrapMode: Text.Wrap
-            }
-            RowLayout {
-                NeonButton {
-                    text: root.updates && root.updates.busy ? "Đang xử lý…" : "Cập nhật ngay"
-                    enabled: root.updates && !root.updates.busy
-                    onClicked: root.updates.updateNow()
-                }
-                NeonButton {
-                    text: "Đóng"
-                    onClicked: updatePanel.close()
-                }
-            }
         }
     }
 

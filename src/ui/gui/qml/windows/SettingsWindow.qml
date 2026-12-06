@@ -20,20 +20,67 @@ AppWindow {
     visible: false
     onClosing: settingsModel.discard()
 
-    // Tab 配置
     readonly property var tabConfig: [
-        { key: "settings.tab.system", section: "system" },
-        { key: "settings.tab.mcp", section: "mcp" },
-        { key: "settings.tab.wake_word", section: "wakeWord" },
-        { key: "settings.tab.camera", section: "camera" },
-        { key: "settings.tab.audio", section: "audio" },
-        { key: "settings.tab.shortcuts", section: "shortcuts" },
-        { key: "settings.tab.youtube", section: "youtube", feature: true },
-        { key: "settings.tab.reminders", section: "reminders", feature: true },
-        { key: "settings.tab.windows_notifications", section: "notifications", feature: true }
+        { key: "settings.tab.system", section: "system", page: systemPage },
+        { key: "settings.tab.face", section: "face", page: facePage, feature: true },
+        { key: "settings.tab.conversation", section: "conversation", page: conversationPage, feature: true },
+        { key: "settings.tab.youtube", section: "youtube", page: youtubePage, feature: true },
+        { key: "settings.tab.reminders", section: "reminders", page: remindersPage, feature: true },
+        { key: "settings.tab.windows_notifications", section: "notifications", page: notificationsPage, feature: true },
+        { key: "settings.tab.updates", section: "updates", page: updatesPage, feature: true },
+        { key: "settings.tab.audio", section: "audio", page: audioPage },
+        { key: "settings.tab.wake_word", section: "wakeWord", page: wakeWordPage },
+        { key: "settings.tab.shortcuts", section: "shortcuts", page: shortcutsPage },
+        { key: "settings.tab.mcp", section: "mcp", page: mcpPage },
+        { key: "settings.tab.camera", section: "camera", page: cameraPage }
     ]
-    readonly property string currentSection: tabConfig[tabBar.currentIndex].section
-    readonly property bool featureSection: tabConfig[tabBar.currentIndex].feature === true
+    readonly property var currentTab: tabBar.currentIndex >= 0 ? tabConfig[tabBar.currentIndex] : null
+    readonly property string currentSection: currentTab ? currentTab.section : ""
+    readonly property bool featureSection: currentTab ? currentTab.feature === true : false
+
+    Component { id: systemPage; SystemOptionsTab {} }
+    Component { id: facePage; FaceTab {} }
+    Component { id: audioPage; AudioDeviceTab {} }
+    Component { id: wakeWordPage; WakeWordTab {} }
+    Component { id: shortcutsPage; ShortcutsTab {} }
+    Component { id: mcpPage; McpToolsTab {} }
+    Component { id: cameraPage; CameraTab {} }
+
+    Component {
+        id: conversationPage
+        ConversationTab {
+            talkLabel: root.talkLabel
+            onTalkRequested: root.talkRequested()
+        }
+    }
+    Component {
+        id: youtubePage
+        YouTubeTab {
+            windowOpen: root.visible
+            talkLabel: root.talkLabel
+            onTalkRequested: root.talkRequested()
+        }
+    }
+    Component {
+        id: remindersPage
+        RemindersTab {
+            windowOpen: root.visible
+            reminders: mochiDesktop ? mochiDesktop.reminders : null
+        }
+    }
+    Component {
+        id: notificationsPage
+        WindowsNotificationsTab {
+            windowOpen: root.visible
+            service: mochiDesktop ? mochiDesktop.windowsNotifications : null
+        }
+    }
+    Component {
+        id: updatesPage
+        UpdatesTab {
+            updates: mainModel ? mainModel.updates : null
+        }
+    }
 
     function selectSection(section: string) {
         const index = tabConfig.findIndex(tab => tab.section === section)
@@ -155,36 +202,12 @@ AppWindow {
                             anchors.margins: Theme.spacingXl
                             currentIndex: 0
 
-                            // 系统选项
-                            SystemOptionsTab {}
-
-                            // MCP 工具
-                            McpToolsTab {}
-
-                            // 唤醒词
-                            WakeWordTab {}
-
-                            // 摄像头
-                            CameraTab {}
-
-                            // 音频设备
-                            AudioDeviceTab {}
-
-                            // 快捷键
-                            ShortcutsTab {}
-
-                            YouTubeTab {
-                                windowOpen: root.visible
-                                talkLabel: root.talkLabel
-                                onTalkRequested: root.talkRequested()
-                            }
-                            RemindersTab {
-                                windowOpen: root.visible
-                                reminders: mochiDesktop ? mochiDesktop.reminders : null
-                            }
-                            WindowsNotificationsTab {
-                                windowOpen: root.visible
-                                service: mochiDesktop ? mochiDesktop.windowsNotifications : null
+                            Repeater {
+                                model: root.tabConfig
+                                delegate: Loader {
+                                    required property var modelData
+                                    sourceComponent: modelData.page
+                                }
                             }
                         }
                     }
