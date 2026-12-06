@@ -60,6 +60,8 @@ class ConversationSession:
         self._notification_lock = asyncio.Lock()
         self._tts_message_lock = asyncio.Lock()
         self._local_voice_turn = False
+        self._local_voice_handoff = asyncio.Event()
+        self._local_voice_handoff.set()
 
     def is_speaking(self) -> bool:
         return self._tts_active or self.state.is_speaking()
@@ -408,6 +410,7 @@ class ConversationSession:
         return False
 
     async def start_listening(self, mode: ListeningMode) -> bool:
+        await self._local_voice_handoff.wait()
         was_speaking = self.is_speaking()
         self._reset_tts()
         generation = self.audio_generation
@@ -459,6 +462,7 @@ class ConversationSession:
         # STT already reached the server. Close downlink before awaiting the
         # abort so a concurrent TTS start cannot reopen the audio queue.
         self._local_voice_turn = True
+        self._local_voice_handoff.clear()
         self.protocol.suppress_remote_reply(True)
         self._reset_tts()
         generation = self.audio_generation
@@ -467,19 +471,19 @@ class ConversationSession:
         try:
             if self.audio:
                 await self.audio.clear_audio_queue()
-            if generation != self.audio_generation:
-                return
             if self.protocol.is_audio_channel_opened():
                 try:
-                    await self.protocol.send_stop_listening()
+                    await self.protocol.send_abort_speaking(AbortReason.USER_INTERRUPTION)
                 finally:
-                    if generation == self.audio_generation:
-                        await self.protocol.send_abort_speaking(
-                            AbortReason.USER_INTERRUPTION
-                        )
+                    # Retire the old audio session before another listen can
+                    # reopen downlink for the next command.
+                    await self.protocol.disconnect()
         finally:
-            if generation == self.audio_generation:
-                await self.state.set_device_state(DeviceState.IDLE)
+            try:
+                if generation == self.audio_generation:
+                    await self.state.set_device_state(DeviceState.IDLE)
+            finally:
+                self._local_voice_handoff.set()
 
     async def stop_listening(self) -> None:
         was_speaking = self.is_speaking()
@@ -516,6 +520,7 @@ class ConversationSession:
         text = (text or "").strip()
         if not text:
             return False
+        await self._local_voice_handoff.wait()
         if self.is_speaking():
             generation = self.audio_generation
             await self.abort_speaking(AbortReason.USER_INTERRUPTION)
@@ -542,6 +547,7 @@ class ConversationSession:
         return bool(sent)
 
     async def wake(self) -> None:
+        await self._local_voice_handoff.wait()
         if self.is_speaking():
             await self.abort_speaking(AbortReason.WAKE_WORD_DETECTED)
         else:

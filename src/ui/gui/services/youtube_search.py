@@ -10,6 +10,12 @@ _MUSIC_COMMAND = re.compile(
     r"(?:bài(?!\s+(?:tập|viết|học)\b)(?:\s+hát)?|ca\s+khúc|nhạc)(?=\s|[,.:!?]|$)[\s,.:!?]*",
     re.IGNORECASE,
 )
+_CONFIRM = re.compile(
+    r"(?:(?:đồng\s+ý\s+)?phát|(?:mở|bật)(?=\s))(?:\s+(?:(?:bài(?:\s+(?:hát|nhạc))?|ca\s+khúc|nhạc)"
+    r"(?:\s+(?:này|đó|ấy|(?:vừa|mới)\s+tìm(?:\s+được)?))?|nó))?"
+    r"(?:\s+(?:đi|luôn|nhé|nha))*",
+    re.IGNORECASE,
+)
 _SEARCH = re.compile(r"^tìm(?:\s+kiếm)?(?=\s|$)\s*", re.IGNORECASE)
 _YOUTUBE = re.compile(r"\s+(?:trên\s+)?you\s*tube\s*$", re.IGNORECASE)
 
@@ -18,9 +24,9 @@ def music_command(text: str) -> tuple[str, str] | None:
     """Parse a music request or an explicit confirmation."""
     words = " ".join(unicodedata.normalize("NFC", text).split())
     words = _INVOCATION.sub("", words).rstrip(" .!?")
-    if words.casefold() in {"phát đi", "phát bài đó", "phát bài này", "đồng ý phát", "mở bài đó"}:
-        return "confirm", ""
     words, explicit_site = _YOUTUBE.subn("", words)
+    if _CONFIRM.fullmatch(words):
+        return "confirm", ""
     command = _MUSIC_COMMAND.match(words) or (_SEARCH.match(words) if explicit_site else None)
     if command is None:
         return None

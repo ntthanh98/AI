@@ -113,6 +113,15 @@ class YouTubeAudio(QObject):
         else:
             self._notify(f"Đã tìm thấy: {self._candidate}. Nói “phát đi” hoặc bấm Phát.")
 
+    def request_confirmation(self):
+        if self.pending:
+            self.confirm()
+        elif self._job == "search":
+            self._autoplay = True
+            self._notify("Đang tìm bài. Đào sẽ phát khi có kết quả.")
+        elif not self._title:
+            self._notify("Hãy tìm bài hát rồi nói “phát đi”.")
+
     @Slot()
     def confirm(self):
         if not self.pending:

@@ -228,7 +228,13 @@ class ProtocolManager:
     def _on_incoming_json(self, json_data: dict) -> None:
         # Open the gate synchronously: binary may arrive before the async
         # session handler has had a chance to process this start message.
-        if json_data.get("type") == "tts":
+        msg_type = json_data.get("type")
+        if msg_type in ("tts", "stt", "music"):
+            source = json_data.get("session_id")
+            active = getattr(self._protocol, "session_id", "")
+            if source and active and source != active:
+                return
+        if msg_type == "tts":
             if self._remote_reply_suppressed:
                 return
             if json_data.get("state") == "start":

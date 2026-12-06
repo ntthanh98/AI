@@ -148,9 +148,12 @@ class GuiViewManager(QObject):
         action, query = command
         player = self._youtube_audio if self.usesYouTubeAudio() else self._youtube
         if action == "confirm":
-            if not player.pending:
-                return False
-            player.confirm()
+            if player is self._youtube_audio:
+                player.request_confirmation()
+            elif player.pending:
+                player.confirm()
+            else:
+                self.set_chat_text("Hãy tìm bài hát rồi nói “phát đi”.")
             return True
         if not query:
             self.set_chat_text("Bạn muốn tìm bài hát nào? Ví dụ: Tìm bài Nơi này có anh.")
@@ -163,6 +166,8 @@ class GuiViewManager(QObject):
                 return True
             self._last_voice_search = (fingerprint, now)
         if player is self._youtube_audio:
+            if self._youtube.videoId or self._youtube.pending or self._youtube.busy:
+                self._youtube.reset()
             self._youtube_audio.search(query, action == "play")
         elif self.youTubeInBrowser():
             opened = QDesktopServices.openUrl(QUrl(search_url(query)))

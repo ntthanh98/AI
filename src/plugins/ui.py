@@ -139,9 +139,7 @@ class UIPlugin(Plugin):
         if message.get("type") == "stt":
             search = getattr(self.viewport, "try_youtube_search", None)
             if search is not None and search(message.get("text", ""), from_voice=True):
-                uses_native_audio = getattr(self.viewport, "usesYouTubeAudio", None)
-                if uses_native_audio is not None and uses_native_audio():
-                    await self._cmd.finish_local_voice_command()
+                await self._cmd.finish_local_voice_command()
         elif message.get("type") in ("tts", "music"):
             handle_music = getattr(self.viewport, "handle_server_music", None)
             if handle_music is not None:
