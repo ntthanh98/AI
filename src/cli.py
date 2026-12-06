@@ -128,6 +128,7 @@ async def start_app(
 def _run_gui_loop(run_startup, install_signal, sigint_handler) -> int:
     try:
         import qasync
+        from PySide6.QtGui import QIcon
         from PySide6.QtWidgets import QApplication
     except ImportError as exc:
         logger.error(
@@ -146,6 +147,11 @@ def _run_gui_loop(run_startup, install_signal, sigint_handler) -> int:
         else:
             QtWebEngineQuick.initialize()
     qt_app = QApplication.instance() or QApplication([sys.argv[0]])
+    from src.utils.resource_finder import get_assets_dir
+
+    icon = QIcon(str(get_assets_dir() / "icon.png"))
+    if not icon.isNull():
+        qt_app.setWindowIcon(icon)
     qt_app.setQuitOnLastWindowClosed(False)
     loop = qasync.QEventLoop(qt_app)
     asyncio.set_event_loop(loop)
