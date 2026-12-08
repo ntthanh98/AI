@@ -1,16 +1,38 @@
 """Check and stage Mochi releases from the configured Git channel."""
 
+from dataclasses import dataclass
 import os
 import re
 import sys
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from PySide6.QtCore import QDateTime, QObject, Property, QProcess, QProcessEnvironment, QTimer, Signal, Slot
 
-VERSION = "v2.8.6"
+VERSION = "v2.8.7"
 RELEASE_BRANCH = "refs/heads/mochi-release"
 RELEASE_TAG_PREFIX = "refs/tags/mochi-v"
+_UPDATE_PROMPT = "Đào có bản cập nhật mới. Bạn muốn cập nhật bây giờ hay để sau?"
+_ACCEPT_REPLIES = {
+    "đồng ý", "đồng ý cập nhật", "cập nhật", "cập nhật đi", "cập nhật ngay",
+    "làm đi", "ok", "okay", "ô kê", "ok cập nhật", "ok làm đi", "đồng ý làm đi",
+    "tôi đồng ý", "tôi đồng ý cập nhật", "cập nhật cho tôi",
+}
+_LATER_REPLIES = {"để sau", "để sau nhé", "để sau nha", "ok để sau", "chưa cập nhật"}
+
+
+@dataclass(frozen=True)
+class UpdateOffer:
+    remote: str
+    installed: str
+    target: str
+
+
+def _reply_text(text: str) -> str:
+    text = unicodedata.normalize("NFC", text).casefold()
+    words = " ".join(re.findall(r"[^\W_]+", text))
+    return words.removeprefix("đào ơi ")
 
 
 def release_details(output: str) -> tuple[str, str]:
@@ -51,6 +73,16 @@ class UpdateStatus(QObject):
         self._stage = ""
         self._apply_when_found = False
         self._conversation_active = False
+        self._offer: UpdateOffer | None = None
+        self._prompted: set[UpdateOffer] = set()
+        self._awaiting_reply = False
+        self._voice_reply_armed = False
+        self._voice_approval: UpdateOffer | None = None
+        self._required_offer: UpdateOffer | None = None
+        self._check_timer = QTimer(self, singleShot=True)
+        self._check_timer.timeout.connect(self._check_in_background)
+        self._reply_timer = QTimer(self, singleShot=True, interval=90000)
+        self._reply_timer.timeout.connect(self._end_prompt)
         self._result = os.environ.pop("MOCHI_UPDATE_RESULT", "")
         self._reveal = QTimer(self)
         self._reveal.setSingleShot(True)
@@ -93,9 +125,73 @@ class UpdateStatus(QObject):
     def stage(self):
         return self._stage
 
+    @Property(bool, notify=changed)
+    def hasUpdate(self):
+        return self._offer is not None
+
+    @Property(bool, notify=changed)
+    def awaitingReply(self):
+        return self._awaiting_reply
+
     @Property(str, constant=True)
     def result(self):
         return self._result
+
+    def start_background_checks(self):
+        self._check_timer.start(3500)
+
+    def _check_in_background(self):
+        if not self._closed:
+            self._check_timer.start(45 * 60 * 1000)
+            self.check()
+
+    def prompt_if_available(self) -> str:
+        if self._closed or self._busy or self._offer is None or self._offer in self._prompted:
+            return ""
+        self._prompted.add(self._offer)
+        self._awaiting_reply = True
+        self._reply_timer.start()
+        self.changed.emit()
+        return _UPDATE_PROMPT
+
+    def arm_voice_reply(self) -> bool:
+        if not self._awaiting_reply:
+            return False
+        self._voice_reply_armed = True
+        return True
+
+    def _end_prompt(self):
+        self._reply_timer.stop()
+        self._voice_reply_armed = False
+        if self._awaiting_reply:
+            self._awaiting_reply = False
+            self.changed.emit()
+
+    def take_voice_reply(self, text: str) -> bool:
+        if not self._voice_reply_armed or self._offer is None or not isinstance(text, str):
+            return False
+        reply = _reply_text(text)
+        if not reply:
+            return False
+        self._end_prompt()
+        if reply in _ACCEPT_REPLIES:
+            self._voice_approval = self._offer
+            return True
+        if reply in _LATER_REPLIES:
+            self._status = "Đã để sau. Bạn có thể cập nhật từ biểu tượng tải xuống."
+            self.changed.emit()
+            return True
+        return False
+
+    def finish_voice_reply(self):
+        approval, self._voice_approval = self._voice_approval, None
+        if approval is not None:
+            self._begin(apply=True, required_offer=approval)
+
+    def _set_offer(self, offer):
+        if self._offer != offer:
+            self._offer = offer
+            self._end_prompt()
 
     @Slot(bool)
     def setConversationActive(self, active):
@@ -111,10 +207,12 @@ class UpdateStatus(QObject):
     def check(self):
         self._begin(apply=False)
 
-    def _begin(self, *, apply):
+    def _begin(self, *, apply, required_offer=None):
         if self._busy or self._closed or self._process.state() != QProcess.ProcessState.NotRunning:
             return
-        self._latest = "—"
+        if apply:
+            self._end_prompt()
+        self._required_offer = required_offer
         self._apply_when_found = apply
         try:
             remote = (self._client.parent / "Mochi-Update-URL.txt").read_text(
@@ -168,13 +266,19 @@ class UpdateStatus(QObject):
         else:
             commit, latest = release_details(output)
             if not commit:
+                self._set_offer(None)
                 self._complete("Nguồn cập nhật chưa có nhánh mochi-release")
             elif commit == self._installed:
+                self._set_offer(None)
                 self._latest = latest if latest.startswith("v") else VERSION
                 self._complete("Đang dùng bản mới nhất")
             else:
                 self._latest = latest
-                if self._apply_when_found:
+                offer = UpdateOffer(self._remote, self._installed, commit)
+                self._set_offer(offer)
+                if self._required_offer is not None and offer != self._required_offer:
+                    self._complete("Bản cập nhật đã thay đổi. Đào sẽ hỏi lại trước khi tải.")
+                elif self._apply_when_found:
                     self._target = commit
                     if self._conversation_active:
                         self._stage = "waiting"
@@ -222,12 +326,16 @@ class UpdateStatus(QObject):
         self._reveal.stop()
         self._stage = ""
         self._busy = False
+        self._required_offer = None
         self._status = message
         self._checked_at = QDateTime.currentDateTime().toString("dd/MM/yyyy HH:mm:ss")
         self.changed.emit()
 
     def close(self):
         self._closed = True
+        self._check_timer.stop()
+        self._end_prompt()
+        self._voice_approval = None
         self._reveal.stop()
         self._busy = False
         self._timeout.stop()

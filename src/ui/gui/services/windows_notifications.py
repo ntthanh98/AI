@@ -219,7 +219,7 @@ class WindowsNotifications(QObject):
         else:
             self._chosen.pop(app_id, None)
             self._inbox = [row for row in self._inbox if row["appId"] != app_id]
-            self._stop_voice()
+            self.stop_announcement()
         self._set("apps", json.dumps(self._chosen))
         self.changed.emit()
 
@@ -228,7 +228,7 @@ class WindowsNotifications(QObject):
         self._read = enabled
         self._set("read", enabled)
         if not enabled:
-            self._stop_voice()
+            self.stop_announcement()
         self.changed.emit()
 
     @Slot(str, str, result=str)
@@ -245,7 +245,7 @@ class WindowsNotifications(QObject):
                 return "Giờ bắt đầu và kết thúc phải khác nhau."
             self._quiet_hours = f"{begin:%H:%M}–{finish:%H:%M}"
             if self._is_quiet():
-                self._stop_voice()
+                self.stop_announcement()
         self._set("quietHours", self._quiet_hours)
         self.changed.emit()
         return ""
@@ -272,7 +272,7 @@ class WindowsNotifications(QObject):
             task.cancel()
         self._seen.clear()
         self._inbox.clear()
-        self._stop_voice()
+        self.stop_announcement()
 
     async def close(self):
         task = self._task
@@ -302,7 +302,7 @@ class WindowsNotifications(QObject):
                 await asyncio.sleep(4)
             if self._enabled:
                 self._inbox.clear()
-                self._stop_voice()
+                self.stop_announcement()
                 self._message("Chưa có quyền. Cấp quyền rồi bật lại theo dõi.")
         except asyncio.CancelledError:
             raise
@@ -356,6 +356,10 @@ class WindowsNotifications(QObject):
         if apps_changed or fresh:
             self.changed.emit()
 
+    def announce(self, text):
+        if self._windows:
+            self._speak(text)
+
     def _speak(self, text):
         try:
             if self._voice is None:
@@ -373,7 +377,7 @@ class WindowsNotifications(QObject):
         except Exception as exc:
             logger.info("Windows speech unavailable (%s)", type(exc).__name__)
 
-    def _stop_voice(self):
+    def stop_announcement(self):
         if self._voice is not None:
             try:
                 self._voice.Speak("", 1 | 2 | 16)

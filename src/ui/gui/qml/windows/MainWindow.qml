@@ -26,6 +26,9 @@ Window {
     readonly property bool musicVisuals: nativeAudio ? nativeAudio.visualActive : false
     readonly property string serverTrack: mainModel ? mainModel.serverTrack : ""
     readonly property var updates: mainModel ? mainModel.updates : null
+    readonly property bool updateAvailable: updates !== null && updates.hasUpdate
+    readonly property string updatePrompt: updates !== null && updates.awaitingReply
+        ? "Có bản cập nhật mới. Bấm mic rồi nói “cập nhật” hoặc “để sau”." : ""
     readonly property var reminders: mochiDesktop ? mochiDesktop.reminders : null
     signal settingsTabRequested(string section)
     signal settingsToggleRequested()
@@ -104,6 +107,8 @@ Window {
     function talk() {
         if (!mainModel || !eventBridge || updateScreen)
             return
+        if (updatePrompt && mochiDesktop)
+            mochiDesktop.beginUpdateReply()
         if (autoMode) {
             eventBridge.onAutoStart()
         } else {
@@ -180,8 +185,9 @@ Window {
                 id: downloadButton
                 objectName: "updateDownloadButton"
                 width: 30; height: 28
-                labelColor: hovered || activeFocus ? root.cyan : "#d7eaf5"
-                Accessible.name: i18n.s["main.updates.title"]
+                labelColor: root.updateAvailable || hovered || activeFocus ? root.cyan : "#d7eaf5"
+                inkColor: root.updateAvailable ? "#123740" : root.ink
+                Accessible.name: root.updateAvailable ? "Có bản cập nhật mới" : i18n.s["main.updates.title"]
                 enabled: !root.updateScreen
                 onClicked: updatePanel.open()
 
@@ -291,6 +297,17 @@ Window {
         width: parent.width * 0.78
         visible: !root.miniMode
         spacing: 8
+
+        Text {
+            Layout.fillWidth: true
+            visible: text.length > 0
+            text: root.updatePrompt
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            color: root.cyan
+            font.pixelSize: 13
+        }
 
         Text {
             Layout.fillWidth: true
@@ -407,11 +424,11 @@ Window {
             Text {
                 width: parent.width
                 horizontalAlignment: Text.AlignHCenter
-                text: root.nativeAudio && root.nativeAudio.reconnecting ? root.nativeAudio.message
+                text: root.updatePrompt || (root.nativeAudio && root.nativeAudio.reconnecting ? root.nativeAudio.message
                     : root.nativeTrack || root.serverTrack
                       || (root.nativeAudio ? root.nativeAudio.message : "")
                       || (mainModel && root.phase !== "idle" ? mainModel.statusText : "")
-                      || "Sẵn sàng"
+                      || "Sẵn sàng")
                 color: root.nativeTrack || root.serverTrack ? "#e5f5ff" : "#87a7b7"
                 textFormat: Text.PlainText
                 elide: Text.ElideRight

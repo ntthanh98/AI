@@ -69,6 +69,11 @@ class GuiViewManager(QObject):
         self._windows_notifications = WindowsNotifications(
             self._mochi_settings, self._tasks, self._can_read_windows_notification, self
         )
+        self._main_model.updates.changed.connect(self._announce_pending_update)
+        self._main_model.faceChanged.connect(self._announce_pending_update)
+        self._main_model.serverTrackChanged.connect(self._announce_pending_update)
+        self._youtube.changed.connect(self._announce_pending_update)
+        self._youtube_audio.changed.connect(self._announce_pending_update)
         self._emotion_service = EmotionService()
         self._settings = SettingsController(
             event_bus,
@@ -103,6 +108,7 @@ class GuiViewManager(QObject):
         self._setup_tray()
         self._reminders.start()
         self._windows_notifications.start()
+        self._main_model.updates.start_background_checks()
         self.set_emotion("neutral")
         logger.info("GuiViewManager: GUI 启动完成")
 
@@ -145,6 +151,25 @@ class GuiViewManager(QObject):
             self._main_model.facePhase in ("idle", "offline")
             and not (self._youtube_audio.title or self._youtube.videoId or self._main_model.serverTrack)
         )
+
+    def _announce_pending_update(self):
+        if not self._running or self._main_model.facePhase != "idle":
+            return
+        if self._can_read_windows_notification():
+            message = self._main_model.updates.prompt_if_available()
+            if message:
+                self._windows_notifications.announce(message)
+
+    @Slot()
+    def beginUpdateReply(self):
+        if self._main_model.facePhase == "idle" and self._main_model.updates.arm_voice_reply():
+            self._windows_notifications.stop_announcement()
+
+    def take_update_reply(self, text):
+        return self._main_model.updates.take_voice_reply(text)
+
+    def finish_update_reply(self):
+        self._main_model.updates.finish_voice_reply()
 
     @Property(QObject, constant=True)
     def reminders(self):

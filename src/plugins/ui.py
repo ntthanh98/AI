@@ -137,8 +137,14 @@ class UIPlugin(Plugin):
         if not isinstance(message, dict):
             return
         if message.get("type") == "stt":
+            text = message.get("text", "")
+            update_reply = getattr(self.viewport, "take_update_reply", None)
+            if update_reply is not None and update_reply(text):
+                await self._cmd.finish_local_voice_command()
+                self.viewport.finish_update_reply()
+                return
             search = getattr(self.viewport, "try_youtube_search", None)
-            if search is not None and search(message.get("text", ""), from_voice=True):
+            if search is not None and search(text, from_voice=True):
                 await self._cmd.finish_local_voice_command()
         elif message.get("type") in ("tts", "music"):
             handle_music = getattr(self.viewport, "handle_server_music", None)
