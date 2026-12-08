@@ -23,6 +23,7 @@
   "tray.show_window": "Show Window",
   "tray.quit": "Quit",
 
+  "main.updates.title": "Update Đào",
   "main.status.idle": "Idle",
   "main.status.listening": "Listening...",
   "main.status.speaking": "Speaking...",
@@ -108,7 +109,6 @@
   "settings.tab.windows_notifications": "Windows notifications",
   "settings.tab.face": "Face",
   "settings.tab.conversation": "Conversation",
-  "settings.tab.updates": "Updates",
   "settings.saved": "Settings saved",
   "settings.save_failed": "Failed to save settings: {error}",
   "settings.draft_copy_failed": "Failed to copy configuration draft: {error}",

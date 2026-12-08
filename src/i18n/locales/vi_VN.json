@@ -23,6 +23,7 @@
   "tray.show_window": "Hiện cửa sổ",
   "tray.quit": "Thoát",
 
+  "main.updates.title": "Cập nhật Đào",
   "main.status.idle": "Sẵn sàng",
   "main.status.listening": "Đang nghe...",
   "main.status.speaking": "Đang nói...",
@@ -108,7 +109,6 @@
   "settings.tab.windows_notifications": "Thông báo Windows",
   "settings.tab.face": "Khuôn mặt",
   "settings.tab.conversation": "Hội thoại",
-  "settings.tab.updates": "Cập nhật",
   "settings.saved": "Đã lưu cài đặt",
   "settings.save_failed": "Lưu cài đặt thất bại: {error}",
   "settings.draft_copy_failed": "Sao chép bản nháp cấu hình thất bại: {error}",

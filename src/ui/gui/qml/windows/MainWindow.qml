@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtQuick.Shapes
 import QtQuick.Window
 import "../components"
 
@@ -47,6 +48,7 @@ Window {
             presentedDownload = true
             setMiniMode(false)
             settingsCloseRequested()
+            updatePanel.close()
             if (visibility === Window.Minimized)
                 showNormal()
             else if (!visible)
@@ -54,7 +56,7 @@ Window {
             raise()
         } else if (presentedDownload) {
             presentedDownload = false
-            settingsTabRequested("updates")
+            updatePanel.open()
         }
     }
     readonly property color cyan: "#65f6ff"
@@ -115,9 +117,11 @@ Window {
         property color inkColor: "#10121e"
         property color labelColor: "#e5f9ff"
         property real cornerRadius: 16
+        property bool borderless: false
         font.pixelSize: 13
         font.weight: Font.DemiBold
         background: Rectangle {
+            visible: !control.borderless
             radius: control.cornerRadius
             color: control.down ? "#273045" : control.inkColor
             border.color: control.activeFocus || control.hovered || control.checked ? "#80edff" : "#40445d"
@@ -171,6 +175,40 @@ Window {
                 Accessible.name: "Mở Đào Mini"
                 enabled: !root.updateScreen
                 onClicked: root.setMiniMode(true)
+            }
+            NeonButton {
+                id: downloadButton
+                objectName: "updateDownloadButton"
+                width: 30; height: 28
+                labelColor: hovered || activeFocus ? root.cyan : "#d7eaf5"
+                Accessible.name: i18n.s["main.updates.title"]
+                enabled: !root.updateScreen
+                onClicked: updatePanel.open()
+
+                contentItem: Item {
+                    Shape {
+                        anchors.centerIn: parent
+                        width: 16
+                        height: 16
+
+                        ShapePath {
+                            fillColor: "transparent"
+                            strokeColor: downloadButton.labelColor
+                            strokeWidth: 1.5
+                            capStyle: ShapePath.RoundCap
+                            joinStyle: ShapePath.RoundJoin
+                            startX: 8; startY: 1.5
+                            PathLine { x: 8; y: 10.5 }
+                            PathMove { x: 4.5; y: 7 }
+                            PathLine { x: 8; y: 10.5 }
+                            PathLine { x: 11.5; y: 7 }
+                            PathMove { x: 2; y: 11 }
+                            PathLine { x: 2; y: 14 }
+                            PathLine { x: 14; y: 14 }
+                            PathLine { x: 14; y: 11 }
+                        }
+                    }
+                }
             }
             NeonButton {
                 width: 30; height: 28
@@ -295,8 +333,9 @@ Window {
                 Layout.preferredHeight: 40
                 objectName: "settingsGear"
                 text: "⚙︎"
-                font.pixelSize: 21
-                inkColor: root.settingsOpen ? "#23444d" : root.ink
+                font.pixelSize: 16
+                borderless: true
+                labelColor: root.settingsOpen || hovered || activeFocus ? root.cyan : "#b6c8d7"
                 enabled: !root.updateScreen
                 Accessible.name: root.settingsOpen ? "Đóng Cài đặt" : "Mở Cài đặt"
                 onClicked: root.settingsToggleRequested()
@@ -424,6 +463,67 @@ Window {
         function onShowYouTube() {
             if (!root.updateScreen)
                 root.settingsTabRequested("youtube")
+        }
+    }
+
+    Popup {
+        id: updatePanel
+        objectName: "updatePopup"
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(root.width - 48, 335)
+        padding: 18
+        modal: true
+        focus: true
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+
+        background: Rectangle {
+            radius: 18
+            color: "#131625"
+            border.color: "#526080"
+        }
+
+        contentItem: ColumnLayout {
+            spacing: 11
+
+            Label {
+                text: i18n.s["main.updates.title"]
+                color: root.cyan
+                font.pixelSize: 18
+                font.weight: Font.DemiBold
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: root.updates ? "Đang chạy  " + root.updates.version
+                    + "\nBản trên GitHub  " + root.updates.latest
+                    + "\nLần kiểm tra  " + root.updates.checkedAt : ""
+                color: "#dce8f4"
+                textFormat: Text.PlainText
+                wrapMode: Text.Wrap
+                lineHeight: 1.25
+            }
+
+            Label {
+                Layout.fillWidth: true
+                text: root.updates ? root.updates.status : ""
+                textFormat: Text.PlainText
+                color: "#dce8f4"
+                wrapMode: Text.Wrap
+            }
+
+            RowLayout {
+                NeonButton {
+                    objectName: "applyUpdateButton"
+                    text: root.updates && root.updates.busy ? "Đang xử lý…" : "Cập nhật ngay"
+                    enabled: root.updates !== null && !root.updates.busy
+                    onClicked: root.updates.updateNow()
+                }
+
+                NeonButton {
+                    text: "Đóng"
+                    onClicked: updatePanel.close()
+                }
+            }
         }
     }
 

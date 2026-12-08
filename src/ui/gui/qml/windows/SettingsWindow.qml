@@ -27,7 +27,6 @@ AppWindow {
         { key: "settings.tab.youtube", section: "youtube", page: youtubePage, feature: true },
         { key: "settings.tab.reminders", section: "reminders", page: remindersPage, feature: true },
         { key: "settings.tab.windows_notifications", section: "notifications", page: notificationsPage, feature: true },
-        { key: "settings.tab.updates", section: "updates", page: updatesPage, feature: true },
         { key: "settings.tab.audio", section: "audio", page: audioPage },
         { key: "settings.tab.wake_word", section: "wakeWord", page: wakeWordPage },
         { key: "settings.tab.shortcuts", section: "shortcuts", page: shortcutsPage },
@@ -75,13 +74,6 @@ AppWindow {
             service: mochiDesktop ? mochiDesktop.windowsNotifications : null
         }
     }
-    Component {
-        id: updatesPage
-        UpdatesTab {
-            updates: mainModel ? mainModel.updates : null
-        }
-    }
-
     function selectSection(section: string) {
         const index = tabConfig.findIndex(tab => tab.section === section)
         tabBar.currentIndex = index >= 0 ? index : 0

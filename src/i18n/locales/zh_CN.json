@@ -23,6 +23,7 @@
   "tray.show_window": "显示窗口",
   "tray.quit": "退出",
 
+  "main.updates.title": "更新 Đào",
   "main.status.idle": "待命",
   "main.status.listening": "聆听中...",
   "main.status.speaking": "说话中...",
@@ -108,7 +109,6 @@
   "settings.tab.windows_notifications": "Windows 通知",
   "settings.tab.face": "表情",
   "settings.tab.conversation": "对话",
-  "settings.tab.updates": "更新",
   "settings.saved": "配置已保存",
   "settings.save_failed": "保存配置失败: {error}",
   "settings.draft_copy_failed": "配置草稿复制失败: {error}",
